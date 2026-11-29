@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=GVC DOCS
+GenericName=Editor de texto rico do GVC WORK
+Comment=Editor de documentos com fontes, alinhamento, imagens e exportação para PDF
+Exec=gvc-docs %U
+Icon=gvc-docs
+Terminal=false
+Categories=Office;WordProcessor;
+MimeType=application/x-gvcdoc;application/vnd.openxmlformats-officedocument.wordprocessingml.document;
+Keywords=documento;texto;word;docx;editor;
+StartupWMClass=gvc-docs
+StartupNotify=false

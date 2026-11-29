@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=GVC WORK
+GenericName=Suíte de produtividade
+Comment=Abrir, instalar e criar arquivos nos aplicativos do GVC WORK
+Exec=gvc-work
+Icon=gvc-work
+Terminal=false
+Categories=Office;Utility;
+Keywords=office;suite;docs;sheets;slides;pdf;notes;produtividade;
+StartupWMClass=gvc-work

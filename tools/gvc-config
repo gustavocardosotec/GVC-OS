@@ -124,6 +124,10 @@ section_os() {
   kv "Compositor:"   "$(if pgrep -x labwc >/dev/null 2>&1; then echo labwc; else echo desconhecido; fi)"
   kv "Uptime:"       "$(uptime -p)"
   kv "Usuário:"      "$(id -un)@$(hostname)"
+  kv "Autor:"        "Gustavo Vicente Cardoso (GVC Dev)"
+  kv "Instagram:"    "instagram.com/gvc.dev"
+  kv "Direitos:"     "Copyright (c) 2026 Gustavo Vicente Cardoso. Todos os direitos reservados."
+  kv "Créditos:"     "$(if have gvc-about; then gvc-about --status 2>/dev/null || echo 'INTEGRIDADE VIOLADA'; else echo 'INTEGRIDADE VIOLADA'; fi)"
   if have wlr-randr && [ -n "${WAYLAND_DISPLAY:-}" ]; then
     res="$(wlr-randr 2>/dev/null | awk '/^[^ ]/ {o=$1} /current/ {print o ": " $1 " @ " $3 " Hz"}' || true)"
   fi

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=GVC PDF
+GenericName=Leitor de PDF do GVC WORK
+Comment=Leitor de PDF rápido com zoom, rotação e busca
+Exec=gvc-pdf %U
+Icon=gvc-pdf
+Terminal=false
+Categories=Office;Viewer;
+MimeType=application/pdf;
+Keywords=pdf;leitor;documento;
+StartupWMClass=gvc-pdf
+StartupNotify=false

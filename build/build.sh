@@ -9,6 +9,8 @@
 #   DEBIAN_SUITE   (padrão: trixie)
 #   DEBIAN_MIRROR  (padrão: http://deb.debian.org/debian)
 #   EXTRA_PACKAGES pacotes extras separados por espaço
+#   GVC_WORK_PREINSTALL  1 (padrão) = GVC WORK já instalado de fábrica; 0 = só o instalador (gvc-work-setup + payload
+#                        + hub) fica na ISO e cada app é instalado depois pelo usuário
 # =============================================================================
 set -euo pipefail
 
@@ -22,6 +24,7 @@ ISO_PATH="$OUT_DIR/gvc-os-amd64.iso"
 DEBIAN_SUITE="${DEBIAN_SUITE:-trixie}"
 DEBIAN_MIRROR="${DEBIAN_MIRROR:-http://deb.debian.org/debian}"
 EXTRA_PACKAGES="${EXTRA_PACKAGES:-}"
+GVC_WORK_PREINSTALL="${GVC_WORK_PREINSTALL:-1}"
 GVC_VERSION="0.1.0"
 GVC_LIVE_USER="gvc"
 
@@ -107,6 +110,8 @@ apt-get update
 apt-get install -y --no-install-recommends zstd initramfs-tools plymouth plymouth-label
 echo 'COMPRESS=zstd' > /etc/initramfs-tools/conf.d/gvc-compress
 
+# GVC WORK (custo aproximado, valores a medir na ISO real): python3-gi + gir1.2-gtk-3.0 + python3-gi-cairo ~15 MB,
+# gir1.2-poppler-0.18 ~1 MB (libpoppler ja vem com outras libs), python3-openpyxl ~2 MB, fonts-liberation2 ~3 MB.
 apt-get install -y --no-install-recommends \\
   linux-image-amd64 live-boot systemd-sysv dbus libpam-systemd systemd-timesyncd tzdata \\
   network-manager pipewire pipewire-pulse wireplumber pavucontrol \\
@@ -116,6 +121,7 @@ apt-get install -y --no-install-recommends \\
   flatpak libfuse2t64 \\
   mesa-vulkan-drivers libgl1-mesa-dri \\
   fonts-dejavu-core locales sudo ca-certificates curl nano less procps \\
+  python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-poppler-0.18 python3-openpyxl fonts-liberation2 \\
   iproute2 iputils-ping pciutils usbutils kmod $EXTRA_PACKAGES
 
 # Locale
@@ -171,6 +177,14 @@ stage_identity() {
   echo "gvc-os" > "$CHROOT_DIR/etc/hostname"
   printf '127.0.0.1\tlocalhost\n127.0.1.1\tgvc-os\n' > "$CHROOT_DIR/etc/hosts"
 
+  # Créditos de autoria: arquivo root:root 0444 + hash SHA-256 (gvc-about verifica; SquashFS é somente leitura)
+  install -d -m 755 "$CHROOT_DIR/usr/share/gvc-os"
+  install -m 444 "$ROOT_DIR/config/gvc-os/CREDITS" "$CHROOT_DIR/usr/share/gvc-os/CREDITS"
+  local credits_sha
+  credits_sha="$(sha256sum "$ROOT_DIR/config/gvc-os/CREDITS" | cut -d' ' -f1)"
+  printf '%s  CREDITS\n' "$credits_sha" > "$CHROOT_DIR/usr/share/gvc-os/.credits.sha256"
+  chmod 444 "$CHROOT_DIR/usr/share/gvc-os/.credits.sha256"
+
   rm -f "$CHROOT_DIR/etc/os-release"
   cat > "$CHROOT_DIR/etc/os-release" <<OSR
 PRETTY_NAME="GVC OS"
@@ -180,11 +194,16 @@ VERSION="$GVC_VERSION"
 ID=gvc-os
 ID_LIKE=debian
 ANSI_COLOR="1;38;5;214"
+HOME_URL="https://www.instagram.com/gvc.dev/"
+VENDOR_NAME="Gustavo Vicente Cardoso (GVC Dev)"
+VENDOR_URL="https://www.instagram.com/gvc.dev/"
+GVC_CREDITS_SHA256="$credits_sha"
 OSR
+  chmod 444 "$CHROOT_DIR/etc/os-release"
 
-  printf 'GVC OS \\n \\l\n\n' > "$CHROOT_DIR/etc/issue"
-  printf 'GVC OS\n' > "$CHROOT_DIR/etc/issue.net"
-  printf '\nGVC OS - leve, rápido, minimalista.\nTerminal: GVC COMANDS. Digite gvc-fetch ou gvc-config para ver o sistema.\n\n' > "$CHROOT_DIR/etc/motd"
+  printf 'GVC OS \\n \\l\nPor Gustavo Vicente Cardoso (GVC Dev) - instagram.com/gvc.dev\n\n' > "$CHROOT_DIR/etc/issue"
+  printf 'GVC OS - Gustavo Vicente Cardoso (GVC Dev)\n' > "$CHROOT_DIR/etc/issue.net"
+  printf '\nGVC OS - leve, rápido, minimalista.\nAutor: Gustavo Vicente Cardoso (GVC Dev) - instagram.com/gvc.dev\nTerminal: GVC COMANDS. Digite gvc-fetch, gvc-config ou gvc-about para ver o sistema.\n\n' > "$CHROOT_DIR/etc/motd"
 }
 
 # --- Etapa 4: arquivos de config e ferramentas --------------------------------
@@ -223,6 +242,24 @@ stage_files() {
   # Permissões da sessão live (hora e energia sem senha)
   install -d -m 755 "$CHROOT_DIR/etc/sudoers.d"
   install -m 440 "$ROOT_DIR/config/sudoers.d/gvc-live" "$CHROOT_DIR/etc/sudoers.d/gvc-live"
+  chroot "$CHROOT_DIR" visudo -cf /etc/sudoers.d/gvc-live
+}
+
+# --- Etapa 4b: GVC WORK (suíte de produtividade) ---------------------------------
+stage_work() {
+  log "Instalando GVC WORK (payload + apps + ícones + MIME)"
+  # a identidade de usuário/arquivos já está no chroot; o instalador usa DESTDIR (sem apt: pacotes vieram em stage_chroot)
+  if [ "$GVC_WORK_PREINSTALL" = "1" ]; then
+    DESTDIR="$CHROOT_DIR" bash "$ROOT_DIR/tools/gvc-work-setup" install all --no-deps
+  else
+    log "GVC_WORK_PREINSTALL=0: só o hub e o instalador (payload guardado em /usr/share/gvc-work/payload)"
+    DESTDIR="$CHROOT_DIR" bash "$ROOT_DIR/tools/gvc-work-setup" install work --no-deps
+  fi
+  # defaults de arquivos do usuário live vêm de config/skel/.config/mimeapps.list; o do sistema é /etc/xdg
+  mkdir -p "$CHROOT_DIR/usr/share/mime/packages"
+  chroot "$CHROOT_DIR" update-mime-database /usr/share/mime || true
+  chroot "$CHROOT_DIR" gtk-update-icon-cache -q -f /usr/share/icons/hicolor || true
+  # o usuário live pode instalar/remover apps do GVC WORK sem senha
   chroot "$CHROOT_DIR" visudo -cf /etc/sudoers.d/gvc-live
 }
 
@@ -278,6 +315,7 @@ main() {
   stage_chroot
   stage_identity
   stage_files
+  stage_work
   stage_iso
   log "Concluído: $ISO_PATH ($(du -h "$ISO_PATH" | cut -f1))"
   log "Teste com: ./build/run-vm.sh"

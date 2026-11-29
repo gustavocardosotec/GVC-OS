@@ -47,6 +47,10 @@ mem_avail_kb="$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)"
 mem_used_mb=$(((mem_total_kb - mem_avail_kb) / 1024))
 mem_total_mb=$((mem_total_kb / 1024))
 
+# Autoria protegida: verificada por gvc-about (hash dos créditos em /usr/share/gvc-os)
+credits_state="INTEGRIDADE VIOLADA"
+if command -v gvc-about >/dev/null 2>&1; then credits_state="$(gvc-about --status 2>/dev/null || echo 'INTEGRIDADE VIOLADA')"; fi
+
 user_host="${USER:-$(id -un)}@$(cat /etc/hostname 2>/dev/null || uname -n)"
 
 # --- Logo ASCII (alto contraste): colchetes brancos, G amarelo, cursor laranja ---
@@ -66,7 +70,12 @@ info=(
   "${Y}WM${R}        ${wm}"
   "${Y}CPU${R}       ${cpu}"
   "${Y}Memória${R}   ${mem_used_mb} MiB / ${mem_total_mb} MiB"
+  "${Y}Autor${R}     Gustavo Vicente Cardoso (GVC Dev)"
+  "${Y}Instagram${R} instagram.com/gvc.dev"
 )
+if [ "$credits_state" = "INTEGRIDADE VIOLADA" ]; then
+  info+=("${O}Aviso${R}     integridade violada: créditos de autoria alterados")
+fi
 
 rows=${#L[@]}
 [ "${#info[@]}" -gt "$rows" ] && rows=${#info[@]}

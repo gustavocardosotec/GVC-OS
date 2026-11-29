@@ -95,6 +95,54 @@ A imagem inicia em modo live com login automático no usuário `gvc` (senha `gvc
 | `Super + Q` | Fechar janela |
 | `Super + F` | Maximizar |
 
+## GVC WORK (suíte de produtividade)
+
+Cinco aplicativos leves, independentes e nativos (Python + GTK3, sem Qt/Electron), com tema escuro do GVC OS:
+
+| Aplicativo | Comando | O que faz | Salva/exporta |
+|---|---|---|---|
+| GVC DOCS | `gvc-docs` | Editor de texto rico (fontes, alinhamento, cor, MAIÚSCULA/minúscula/Capitalizar, imagens) | `.gvcdoc`, `.html`, `.docx`, `.txt`, **PDF limpo** |
+| GVC SHEETS | `gvc-sheets` | Planilha com fórmulas (`SOMA`, `MEDIA`, `MIN`, `MAX`, `+ - * /`), bordas, redimensionamento | `.xlsx`, `.csv`, **PDF limpo** |
+| GVC SLIDES | `gvc-slides` | Slides com caixas de texto e imagens, modo apresentação (`←` `→` `Esc`) | `.gvcslides`, `.pptx`, **PDF limpo** |
+| GVC PDF | `gvc-pdf` | Leitor de PDF (zoom, rotação, busca); aceita `gvc-pdf arquivo.pdf` | abre `.pdf` |
+| GVC NOTES | `gvc-notes` | Bloco de notas puro (`.txt`, `.md`, `.py`, `.sh`, `.json`...) | texto simples |
+
+O **GVC WORK** (`gvc-work`, ícone do pacote) é o instalador/lançador: abre, instala e remove cada app e cria arquivos
+novos no formato escolhido (documento, planilha, apresentação). Pela linha de comando:
+
+```bash
+gvc-work-setup list
+sudo gvc-work-setup install all        # ou: docs | sheets | slides | pdf | notes | work
+sudo gvc-work-setup remove sheets
+gvc-work-setup verify all
+```
+
+Os apps aparecem no Menu Iniciar (categoria Office), com ícones em `/usr/share/icons/hicolor/*/apps`; `.txt` abre no
+GVC NOTES e `.pdf` no GVC PDF. Dependências (Debian Trixie): `python3-gi`, `python3-gi-cairo`, `gir1.2-gtk-3.0`,
+`gir1.2-poppler-0.18`, `python3-openpyxl`, `fonts-liberation2`.
+
+### Pacotes e instaladores do GVC WORK
+
+- **De fábrica no GVC OS:** o `build.sh` instala os 5 apps por padrão (`GVC_WORK_PREINSTALL=1`). Com
+  `GVC_WORK_PREINSTALL=0 sudo ./build/build.sh` só o GVC WORK (hub) e o instalador ficam na ISO e o payload é guardado em
+  `/usr/share/gvc-work/payload`; cada app é instalado depois (`sudo gvc-work-setup install docs`).
+- **Pacote Debian:** `./build/make-deb.sh` gera `out/gvc-work_0.1.0_all.deb` (`sudo apt install ./out/gvc-work_0.1.0_all.deb`).
+
+## Direitos autorais
+
+**GVC OS** e **GVC WORK** (GVC DOCS, GVC SHEETS, GVC SLIDES, GVC PDF, GVC NOTES), incluindo código original, nomes,
+logotipos e ícones:
+
+Copyright (c) 2026 **Gustavo Vicente Cardoso** (GVC Dev). Todos os direitos reservados.
+Instagram: <https://www.instagram.com/gvc.dev/>
+
+Copiar, redistribuir ou publicar estes trabalhos como próprios, ou remover os créditos de autoria, não é autorizado.
+Componentes de terceiros (Debian, Linux, GTK, labwc, Waybar, Poppler etc.) mantêm as suas próprias licenças
+(veja `NOTICE`). Os créditos também estão dentro do sistema: `gvc-about`, `gvc-fetch`, `gvc-config` (seção Sistema),
+`/etc/os-release`, `/etc/issue` e `/etc/motd`. O arquivo `/usr/share/gvc-os/CREDITS` fica no SquashFS somente leitura
+(root, 0444) com hash SHA-256 verificado pelo `gvc-about`. Isso dificulta alterações, mas não as impede: o sistema é aberto
+e quem tem root numa instalação própria pode modificá-lo (a violação é então sinalizada como "integridade violada").
+
 ## Licença e marca
 
 Logo e marca **GVC OS** pertencem à **GVC Dev**.

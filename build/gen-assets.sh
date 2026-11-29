@@ -63,4 +63,16 @@ base -draw "line 40,72 216,72" -draw "line 40,128 216,128" -draw "line 40,184 21
 # energia
 base -draw "arc 56,64 200,208 -50,230" -draw "line 128,36 128,124" -resize 64x64 "$ICON_DIR/power.png"
 
+echo "[assets] ícones do GVC WORK (hicolor 48..512, a partir de assets/work/GVC_*.png)"
+WORK_DIR_ICONS="$ROOT_DIR/assets/work"
+for app in Docs Sheets Slides PDF Notes Work; do
+  src="$WORK_DIR_ICONS/GVC_${app}.png"
+  [ -f "$src" ] || continue
+  lower="$(printf '%s' "$app" | tr '[:upper:]' '[:lower:]')"
+  for sz in 48 64 128 256 512; do
+    mkdir -p "$WORK_DIR_ICONS/hicolor/${sz}x${sz}/apps"
+    $IM "$src" -background none -resize "${sz}x${sz}" -gravity center -extent "${sz}x${sz}" "$WORK_DIR_ICONS/hicolor/${sz}x${sz}/apps/gvc-${lower}.png"
+  done
+done
+
 echo "[assets] concluído."
