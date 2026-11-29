@@ -1,0 +1,5 @@
+window { background-color: #000000; border: 1px solid #FCB825; font-family: "DejaVu Sans Mono", monospace; }
+#input { background-color: #000000; color: #ffffff; border: none; border-bottom: 1px solid #1a1a1a; padding: 8px; }
+#entry { padding: 6px; color: #ffffff; }
+#entry:selected { background-color: #FCB825; color: #000000; }
+#text:selected { color: #000000; }

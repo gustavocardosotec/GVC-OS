@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# gvc-fetch - informações do sistema com a identidade do GVC OS.
+# Shell puro, sem dependências além de utilitários básicos.
+set -euo pipefail
+
+# Cores (desabilitadas se a saída não for um terminal)
+if [ -t 1 ]; then
+  W=$'\e[1;97m'; Y=$'\e[1;38;5;214m'; O=$'\e[1;38;5;202m'; D=$'\e[0;90m'; R=$'\e[0m'
+else
+  W=""; Y=""; O=""; D=""; R=""
+fi
+
+# --- Coleta de informações ---
+os_name="GVC OS"
+if [ -r /etc/os-release ]; then
+  # shellcheck disable=SC1091
+  os_name="$(. /etc/os-release && printf '%s' "${PRETTY_NAME:-${NAME:-GVC OS}}")"
+fi
+kernel="$(uname -r)"
+
+up_s="$(cut -d. -f1 /proc/uptime)"
+d=$((up_s / 86400)); h=$(((up_s % 86400) / 3600)); m=$(((up_s % 3600) / 60))
+uptime_str=""
+[ "$d" -gt 0 ] && uptime_str="${d}d "
+[ "$h" -gt 0 ] && uptime_str="${uptime_str}${h}h "
+uptime_str="${uptime_str}${m}min"
+
+shell_name="$(basename "${SHELL:-/bin/sh}")"
+
+wm="desconhecido"
+if [ -n "${XDG_CURRENT_DESKTOP:-}" ]; then
+  wm="$XDG_CURRENT_DESKTOP"
+else
+  for c in labwc sway; do
+    if pgrep -x "$c" >/dev/null 2>&1; then wm="$c"; break; fi
+  done
+fi
+[ -n "${WAYLAND_DISPLAY:-}" ] && wm="$wm (Wayland)"
+[ "$wm" = "desconhecido" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && wm="nenhum (console)"
+
+cpu="$(awk -F': ' '/model name/ {print $2; exit}' /proc/cpuinfo 2>/dev/null || true)"
+[ -n "$cpu" ] || cpu="$(uname -m)"
+cpu="$(printf '%s' "$cpu" | sed 's/([RTM]*)//g; s/  */ /g')"
+
+mem_total_kb="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
+mem_avail_kb="$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)"
+mem_used_mb=$(((mem_total_kb - mem_avail_kb) / 1024))
+mem_total_mb=$((mem_total_kb / 1024))
+
+user_host="${USER:-$(id -un)}@$(cat /etc/hostname 2>/dev/null || uname -n)"
+
+# --- Logo ASCII (alto contraste): colchetes brancos, G amarelo, cursor laranja ---
+# Cada linha: parte esquerda | miolo | parte direita
+L=( '     /' '    / ' '   /  ' '  <   ' '   \  ' '    \ ' '     \' '      ' )
+M=( '        ' '  ____  ' ' / ___| ' '| |  _  ' '| |_| | ' ' \____| ' '        ' '        ' )
+Rr=( '\     ' ' \    ' '  \   ' '   >  ' '  /   ' ' /    ' '/     ' '  ____' )
+
+info=(
+  "${W}${user_host}${R}"
+  "${D}------------------------------${R}"
+  "${Y}OS${R}        ${os_name}"
+  "${Y}Kernel${R}    ${kernel}"
+  "${Y}Uptime${R}    ${uptime_str}"
+  "${Y}Shell${R}     ${shell_name}"
+  "${Y}WM${R}        ${wm}"
+  "${Y}CPU${R}       ${cpu}"
+  "${Y}Memória${R}   ${mem_used_mb} MiB / ${mem_total_mb} MiB"
+)
+
+rows=${#L[@]}
+[ "${#info[@]}" -gt "$rows" ] && rows=${#info[@]}
+
+echo
+for ((i = 0; i < rows; i++)); do
+  if [ "$i" -lt "${#L[@]}" ]; then
+    if [ "$i" -eq 7 ]; then
+      printf '%s%s%s%s' "$W" "${L[$i]}" "$R" "${M[$i]}"
+      printf '%s%s%s' "$O" "${Rr[$i]}" "$R"
+    else
+      printf '%s%s%s%s%s%s%s%s%s' "$W" "${L[$i]}" "$R" "$Y" "${M[$i]}" "$R" "$W" "${Rr[$i]}" "$R"
+    fi
+  else
+    printf '%*s' 20 ''
+  fi
+  printf '   %s\n' "${info[$i]:-}"
+done
+echo
