@@ -1,3 +1,3 @@
-# GVC OS - programas iniciados com o labwc
-swaybg -c 000000 -i /usr/share/backgrounds/gvc-os/wallpaper.png -m center >/dev/null 2>&1 &
+# GVC OS - fundo e dock da sessão labwc
+swaybg -i /usr/share/backgrounds/gvc-os/wallpaper.png -m fill >/dev/null 2>&1 &
 gvc-dock start >/dev/null 2>&1 &

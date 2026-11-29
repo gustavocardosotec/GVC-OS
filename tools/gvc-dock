@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # =============================================================================
-# gvc-dock - barra inferior do GVC OS (estilo Windows 11)
-# Menu Iniciar (logo) + apps fixados centralizados + janelas abertas, e à direita
+# gvc-dock - barra inferior flutuante do GVC OS (inspiração macOS)
+# GVC Menu + apps fixados centralizados + janelas abertas, e à direita
 # bandeja, rede, volume, bateria (se existir), CPU/RAM, relógio e energia.
 #
 #   gvc-dock start      gera a configuração da Waybar e inicia a barra
 #   gvc-dock apply      regenera a configuração e reinicia a barra
 #   gvc-dock menu       menu gráfico: fixar / desafixar aplicativos
+#   gvc-dock context ID menu de contexto de um aplicativo da dock
+#   gvc-dock toggle ID  fixa ou desafixa um aplicativo
+#   gvc-dock location ID abre no GVC Explorer a pasta do atalho do app
 #   gvc-dock add        escolhe um aplicativo (entre todos) para fixar
 #   gvc-dock remove     escolhe um aplicativo fixado para remover
 #   gvc-dock list       mostra os apps fixados
@@ -20,7 +23,7 @@ PINNED="$CONF_DIR/pinned.list"
 BAR_CONF="$HOME/.config/waybar/config.jsonc"
 TEMPLATE="/usr/share/gvc-os/waybar/config.template.jsonc"
 ICON_DIR="/usr/share/gvc-os/icons"
-DEFAULT_PINNED=(gvc-comands pcmanfm gvc-config)
+DEFAULT_PINNED=(gvc-explorer gvc-work gvc-docs gvc-sheets gvc-comands gvc-settings)
 APP_DIRS=(/usr/share/applications /usr/local/share/applications
           /var/lib/flatpak/exports/share/applications
           "$HOME/.local/share/flatpak/exports/share/applications"
@@ -46,9 +49,9 @@ desktop_field() { grep -m1 "^$2=" "$1" | cut -d= -f2- || true; }
 resolve_icon() {
   local id="$1" f="$2" icon base cands pick
   case "$id" in
-    gvc-comands) printf '%s' "$ICON_DIR/terminal.png"; return ;;
-    gvc-config)  printf '%s' "$ICON_DIR/settings.png"; return ;;
-    pcmanfm)     printf '%s' "$ICON_DIR/files.png"; return ;;
+    gvc-comands) printf '%s' "$ICON_DIR/apps/GVC_COMANDS.png"; return ;;
+    gvc-settings|gvc-config) printf '%s' "$ICON_DIR/apps/GVC_Settings.png"; return ;;
+    gvc-explorer|pcmanfm) printf '%s' "$ICON_DIR/apps/GVC_Explorer.png"; return ;;
   esac
   icon="$(desktop_field "$f" Icon)"
   if [ -n "$icon" ] && [ -f "$icon" ]; then printf '%s' "$icon"; return; fi
@@ -78,10 +81,11 @@ generate_config() {
   while IFS= read -r id || [ -n "$id" ]; do
     id="${id%%#*}"; id="${id//[[:space:]]/}"
     [ -n "$id" ] || continue
+    [[ "$id" =~ ^[A-Za-z0-9._@+-]+$ ]] || continue
     f="$(desktop_file "$id")" || continue
     icon="$(resolve_icon "$id" "$f")"
     names+="\"image#pin$i\", "
-    defs+="  \"image#pin$i\": { \"path\": \"$icon\", \"size\": 26, \"on-click\": \"gio launch $f\" },"$'\n'
+    defs+="  \"image#pin$i\": { \"path\": \"$icon\", \"size\": 34, \"on-click\": \"gio launch $f\", \"on-click-right\": \"gvc-dock context $id\" },"$'\n'
     i=$((i + 1))
   done < "$PINNED"
   while IFS= read -r line || [ -n "$line" ]; do
@@ -92,12 +96,29 @@ generate_config() {
   done < "$TEMPLATE" > "$BAR_CONF"
 }
 
-cmd_start() { generate_config; exec waybar; }
+cmd_start() {
+  local runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" wayland_display="${WAYLAND_DISPLAY:-wayland-0}"
+  generate_config
+  mkdir -p "$HOME/.cache"
+  for attempt in {1..20}; do
+    if [ -S "$runtime_dir/$wayland_display" ]; then break; fi
+    sleep 1
+  done
+  # Keep the dock alive through transient startup or Waybar failures.
+  while true; do
+    waybar >> "$HOME/.cache/gvc-dock.log" 2>&1 || true
+    sleep 2
+  done
+}
 cmd_apply() {
   generate_config
-  pkill -x waybar 2>/dev/null || true
-  sleep 0.3
-  setsid waybar >/dev/null 2>&1 &
+  mkdir -p "$HOME/.cache"
+  if pgrep -f '[g]vc-dock start' >/dev/null 2>&1; then
+    pkill -x waybar 2>/dev/null || true
+  else
+    pkill -x waybar 2>/dev/null || true
+    setsid "$0" start >> "$HOME/.cache/gvc-dock.log" 2>&1 </dev/null &
+  fi
 }
 
 # Todos os aplicativos visíveis: "Nome<TAB>id"
@@ -163,6 +184,43 @@ cmd_remove() {
   cmd_apply
 }
 
+valid_app_id() { [[ "${1:-}" =~ ^[A-Za-z0-9._@+-]+$ ]]; }
+
+cmd_toggle_id() {
+  local id="${1:-}" file
+  valid_app_id "$id" || { echo "ID de aplicativo inválido." >&2; return 2; }
+  file="$(desktop_file "$id")" || { echo "Aplicativo não encontrado: $id" >&2; return 1; }
+  ensure_pinned
+  if pinned_ids | grep -qxF -- "$id"; then
+    pinned_ids | grep -vxF -- "$id" > "$PINNED.tmp" || true
+    mv "$PINNED.tmp" "$PINNED"
+  else
+    printf '%s\n' "$id" >> "$PINNED"
+  fi
+  cmd_apply
+}
+
+cmd_location() {
+  local id="${1:-}" file
+  valid_app_id "$id" || { echo "ID de aplicativo inválido." >&2; return 2; }
+  file="$(desktop_file "$id")" || { echo "Atalho do aplicativo não encontrado: $id" >&2; return 1; }
+  setsid gvc-explorer "$(dirname "$file")" >/dev/null 2>&1 </dev/null &
+}
+
+cmd_context() {
+  local id="${1:-}" file name choice action
+  valid_app_id "$id" || { echo "ID de aplicativo inválido." >&2; return 2; }
+  file="$(desktop_file "$id")" || { echo "Atalho do aplicativo não encontrado: $id" >&2; return 1; }
+  name="$(desktop_field "$file" Name)"
+  if pinned_ids | grep -qxF -- "$id"; then action="Desafixar da dock"; else action="Fixar na dock"; fi
+  choice="$(printf '%s\n' "Abrir aplicativo" "Ver local do aplicativo" "$action" | wofi_pick "Opções — $name")"
+  case "$choice" in
+    "Abrir aplicativo") setsid gio launch "$file" >/dev/null 2>&1 </dev/null & ;;
+    "Ver local do aplicativo") cmd_location "$id" ;;
+    "$action") cmd_toggle_id "$id" ;;
+  esac
+}
+
 cmd_reset() {
   printf '%s\n' "${DEFAULT_PINNED[@]}" > "$PINNED"
   cmd_apply
@@ -182,6 +240,9 @@ case "${1:-}" in
   start)  cmd_start ;;
   apply)  cmd_apply ;;
   menu)   cmd_menu ;;
+  context) cmd_context "${2:-}" ;;
+  toggle) cmd_toggle_id "${2:-}" ;;
+  location) cmd_location "${2:-}" ;;
   add)    cmd_add ;;
   remove) cmd_remove ;;
   list)   cmd_list ;;

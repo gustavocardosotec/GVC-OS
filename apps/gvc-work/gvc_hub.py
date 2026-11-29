@@ -118,7 +118,7 @@ def terminal_cmd():
 class Hub(Gtk.Window):
     def __init__(self):
         super().__init__(title="GVC WORK")
-        self.set_default_size(720, 640)
+        self.set_default_size(820, 680)
         self.busy = False
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.add(root)
@@ -136,7 +136,12 @@ class Hub(Gtk.Window):
         titles.pack_start(t, False, False, 0)
         titles.pack_start(sub, False, False, 0)
         head.pack_start(titles, True, True, 0)
-        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.theme_button = C.button(
+            "Tema claro" if C.current_theme() == "dark" else "Tema escuro",
+            icon="preferences-desktop-theme",
+            handler=lambda w: self.toggle_theme())
+        col.pack_start(self.theme_button, False, False, 0)
         col.pack_start(C.button("Novo arquivo...", handler=lambda w: self.new_file_dialog()), False, False, 0)
         row = Gtk.Box(spacing=4)
         if not C.IS_WIN:
@@ -164,6 +169,10 @@ class Hub(Gtk.Window):
                                                                           "Suíte de produtividade do GVC OS.")), False, False, 0)
         root.pack_start(foot, False, False, 0)
         self.rebuild()
+
+    def toggle_theme(self):
+        theme = C.set_theme("toggle")
+        self.theme_button.set_label("Tema claro" if theme == "dark" else "Tema escuro")
 
     def rebuild(self):
         for ch in self.list.get_children():

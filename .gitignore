@@ -1,5 +1,5 @@
 # Diretórios temporários de build
-work/
+/work/
 chroot/
 staging/
 
@@ -25,6 +25,3 @@ desktop.ini
 # Segredos
 .env
 .env.*
-
-#Markdown
-CLAUDE.md

@@ -1,5 +1,7 @@
-# Apps fixados na dock (um ID .desktop por linha, sem a extensão).
-# Edite este arquivo ou use: gvc-dock add / gvc-dock remove
+# Atalhos GVC da dock: edite com gvc-dock add / gvc-dock remove
+gvc-explorer
+gvc-work
+gvc-docs
+gvc-sheets
 gvc-comands
-pcmanfm
-gvc-config
+gvc-settings

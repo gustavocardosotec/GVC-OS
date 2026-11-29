@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Energia
+Name=GVC Power
 Comment=Desligar, reiniciar, suspender ou sair
 Exec=gvc-power
 Icon=system-shutdown

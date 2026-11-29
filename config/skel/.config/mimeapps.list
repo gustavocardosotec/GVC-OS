@@ -1,4 +1,5 @@
 [Default Applications]
+inode/directory=gvc-explorer.desktop
 text/plain=gvc-notes.desktop
 text/markdown=gvc-notes.desktop
 application/json=gvc-notes.desktop

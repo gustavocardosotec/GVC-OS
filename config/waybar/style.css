@@ -1,14 +1,10 @@
-* { font-family: "DejaVu Sans Mono", monospace; font-size: 12px; border: none; border-radius: 0; min-height: 0; }
-window#waybar { background: #0a0a0a; color: #ffffff; border-top: 1px solid #1f1f1f; }
-#image { padding: 0 10px; margin: 6px 2px; border-radius: 8px; }
-#image:hover { background: #1a1a1a; }
-#image.start { padding: 0 14px; }
-#taskbar button { padding: 0 10px; margin: 6px 2px; border-radius: 8px; border-bottom: 2px solid transparent; background: transparent; }
-#taskbar button:hover { background: #1a1a1a; }
-#taskbar button.active { border-bottom: 2px solid #FCB825; background: #141414; }
-#tray, #network, #pulseaudio, #battery, #cpu, #memory { padding: 0 8px; color: #ffffff; }
-#clock { padding: 0 12px; color: #ffffff; text-align: right; }
-#clock:hover { background: #1a1a1a; border-radius: 8px; }
-#battery.warning { color: #FCB825; }
-#battery.critical, #network.disconnected, #pulseaudio.muted { color: #F4511E; }
-tooltip { background: #000000; border: 1px solid #FCB825; }
+* { font-family: "DejaVu Sans", sans-serif; font-size: 12px; border: none; min-height: 0; }
+window#waybar { background: transparent; color: #f4f6fb; }
+#waybar .modules-center { background: rgba(18,24,36,.91); border: 1px solid rgba(255,255,255,.14); border-radius: 24px; padding: 4px 9px; margin-bottom: 9px; box-shadow: 0 10px 34px rgba(0,0,0,.38); }
+#waybar .modules-right { background: rgba(18,24,36,.88); border: 1px solid rgba(255,255,255,.12); border-radius: 18px; padding: 2px 9px; margin: 0 12px 9px 0; box-shadow: 0 8px 26px rgba(0,0,0,.3); }
+#image { padding: 0 5px; margin: 2px 1px; border-radius: 14px; } #image:hover { background: rgba(255,255,255,.12); }
+#taskbar button { padding: 5px 7px; margin: 2px 1px; border-radius: 14px; border-bottom: 2px solid transparent; background: transparent; color: #f4f6fb; transition: background-color 160ms ease, border-color 160ms ease; }
+#taskbar button:hover { background: rgba(255,255,255,.12); } #taskbar button.active { border-bottom: 2px solid #76aaff; background: rgba(118,170,255,.18); }
+#tray, #network, #pulseaudio, #battery, #cpu, #memory { padding: 0 7px; color: #eef2fa; } #clock { padding: 0 11px; color: #f4f6fb; text-align: right; }
+#clock:hover { background: rgba(255,255,255,.12); border-radius: 12px; } #battery.warning { color: #f7c96b; } #battery.critical, #network.disconnected, #pulseaudio.muted { color: #ff8b84; }
+tooltip { background: #1b2230; color: #fff; border: 1px solid rgba(255,255,255,.18); border-radius: 12px; padding: 7px 10px; }

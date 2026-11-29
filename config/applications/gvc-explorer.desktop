@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=GVC Explorer
+GenericName=Gerenciador de arquivos
+Comment=Explore pastas e arquivos do computador
+TryExec=gvc-explorer
+Exec=gvc-explorer %U
+Icon=/usr/share/gvc-os/icons/apps/GVC_Explorer.png
+Terminal=false
+Categories=System;FileManager;
+MimeType=inode/directory;
+StartupWMClass=pcmanfm

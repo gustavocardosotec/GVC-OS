@@ -2,7 +2,7 @@
 <labwc_config>
   <theme>
     <name></name>
-    <cornerRadius>0</cornerRadius>
+    <cornerRadius>14</cornerRadius>
     <font place="" name="DejaVu Sans" size="10" />
   </theme>
   <keyboard>
@@ -11,8 +11,8 @@
     <keybind key="W-space"><action name="Execute" command="gvc-menu" /></keybind>
     <keybind key="W-d"><action name="Execute" command="gvc-menu" /></keybind>
     <keybind key="W-Return"><action name="Execute" command="gvc-comands" /></keybind>
-    <keybind key="W-e"><action name="Execute" command="pcmanfm" /></keybind>
-    <keybind key="W-i"><action name="Execute" command="gvc-config" /></keybind>
+    <keybind key="W-e"><action name="Execute" command="gvc-explorer" /></keybind>
+    <keybind key="W-i"><action name="Execute" command="gvc-settings" /></keybind>
     <keybind key="Print"><action name="Execute" command="gvc-screenshot full" /></keybind>
     <keybind key="S-Print"><action name="Execute" command="gvc-screenshot area" /></keybind>
     <keybind key="W-q"><action name="Close" /></keybind>

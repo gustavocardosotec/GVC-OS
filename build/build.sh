@@ -74,8 +74,11 @@ clean_work() {
 
 # --- Etapa 0: assets ---------------------------------------------------------
 stage_assets() {
-  if [ ! -f "$ROOT_DIR/assets/wallpaper/wallpaper.png" ] || [ ! -f "$ROOT_DIR/config/plymouth/gvc-os/logo.png" ]; then
-    log "Gerando assets (logo, Plymouth, wallpaper)"
+  if [ ! -f "$ROOT_DIR/assets/wallpaper/wallpaper.png" ] || \
+     [ ! -f "$ROOT_DIR/config/plymouth/gvc-os/logo.png" ] || \
+     [ ! -f "$ROOT_DIR/assets/work/hicolor/512x512/apps/gvc-work.png" ] || \
+     [ ! -f "$ROOT_DIR/assets/icons/hicolor/48x48/apps/gvc-explorer.png" ]; then
+    log "Gerando assets oficiais (logo, papel de parede e ícones)"
     bash "$ROOT_DIR/build/gen-assets.sh"
   fi
 }
@@ -224,15 +227,35 @@ stage_files() {
   cp -a "$skel/." "$home/"
   chroot "$CHROOT_DIR" chown -R "$GVC_LIVE_USER:$GVC_LIVE_USER" "/home/$GVC_LIVE_USER"
 
-  # Wallpaper, logos (inclui o ícone do Menu Iniciar) e ícones da dock
-  install -d "$CHROOT_DIR/usr/share/backgrounds/gvc-os" "$CHROOT_DIR/usr/share/gvc-os/icons"
+  # Wallpaper, logos e ícones oficiais do GVC Menu e dos aplicativos
+  install -d "$CHROOT_DIR/usr/share/backgrounds/gvc-os" "$CHROOT_DIR/usr/share/gvc-os/icons/apps" \
+    "$CHROOT_DIR/usr/share/gvc-os/themes" "$CHROOT_DIR/usr/share/icons/hicolor"
   cp "$ROOT_DIR/assets/wallpaper/wallpaper.png" "$CHROOT_DIR/usr/share/backgrounds/gvc-os/wallpaper.png"
   cp "$ROOT_DIR"/assets/logo/gvc-logo-*.png "$CHROOT_DIR/usr/share/gvc-os/"
   cp "$ROOT_DIR"/assets/icons/*.png "$CHROOT_DIR/usr/share/gvc-os/icons/"
+  cp -a "$ROOT_DIR/assets/icons/apps/." "$CHROOT_DIR/usr/share/gvc-os/icons/apps/"
+  cp -a "$ROOT_DIR/assets/icons/hicolor/." "$CHROOT_DIR/usr/share/icons/hicolor/"
+  cp "$ROOT_DIR"/config/themes/* "$CHROOT_DIR/usr/share/gvc-os/themes/"
 
   # Entradas .desktop (aparecem no wofi --show drun)
   install -d "$CHROOT_DIR/usr/share/applications"
   cp "$ROOT_DIR"/config/applications/*.desktop "$CHROOT_DIR/usr/share/applications/"
+
+  # Ícones GVC são opcionais para os utilitários Debian; enquanto faltarem, vale o fallback Adwaita.
+  apply_optional_icon() {
+    local source="$1" pattern="$2" icon_name="$3" display_name="${4:-}" desktop
+    [ -f "$ROOT_DIR/assets/icons/apps/$source.png" ] || return 0
+    for desktop in "$CHROOT_DIR/usr/share/applications"/$pattern; do
+      [ -f "$desktop" ] || continue
+      sed -i "s|^Icon=.*|Icon=$icon_name|" "$desktop"
+      if [ -n "$display_name" ]; then
+        sed -i -e '/^Name\[[^]]*\]=/d' -e "s|^Name=.*|Name=$display_name|" "$desktop"
+      fi
+    done
+  }
+  apply_optional_icon GVC_Images "imv*.desktop" imv
+  apply_optional_icon GVC_Songs "pavucontrol*.desktop" gvc-songs "GVC Songs"
+  apply_optional_icon GVC_Power "gvc-power.desktop" gvc-power
 
   # Ferramentas próprias em /usr/local/bin
   for t in "$ROOT_DIR"/tools/*; do

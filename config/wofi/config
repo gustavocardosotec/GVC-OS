@@ -1,5 +1,5 @@
-width=480
-height=360
+width=560
+height=520
 prompt=GVC
 term=gvc-comands
 allow_images=true

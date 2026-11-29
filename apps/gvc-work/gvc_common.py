@@ -8,6 +8,7 @@ Autor e direitos autorais: Gustavo Vicente Cardoso (GVC Dev) - https://www.insta
 import hashlib
 import os
 import sys
+import subprocess
 
 import gi
 
@@ -21,47 +22,96 @@ INSTAGRAM = "https://www.instagram.com/gvc.dev/"
 VERSION = "1.0.0"
 CREDITS_FILE = "/usr/share/gvc-os/CREDITS"
 
-BLACK, PANEL, LINE = "#000000", "#0a0a0a", "#262626"
-YELLOW, ORANGE = "#FCB825", "#F4511E"
+BLACK, PANEL, LINE = "#10141d", "#171c27", "#303a4b"
+YELLOW, ORANGE = "#FCB825", "#F18D76"
 
-CSS = f"""
-* {{ font-family: "DejaVu Sans", sans-serif; }}
-window, .background {{ background-color: {PANEL}; color: #eaeaea; }}
-menubar, menubar > menuitem {{ background-color: {BLACK}; color: #eaeaea; }}
-menubar > menuitem:hover {{ background-color: {YELLOW}; color: #000; }}
-menu, .menu, .popup {{ background-color: {BLACK}; color: #eaeaea; border: 1px solid {LINE}; }}
-menuitem:hover {{ background-color: {YELLOW}; color: #000; }}
-menuitem:hover * {{ color: #000; }}
-separator {{ background-color: {LINE}; min-height: 1px; min-width: 1px; }}
-button {{ background-image: none; background-color: #141414; color: #eaeaea; border: 1px solid {LINE};
-  border-radius: 4px; padding: 2px 8px; box-shadow: none; text-shadow: none; min-height: 24px; }}
-button:hover {{ background-color: #1f1f1f; border-color: {YELLOW}; }}
-button:checked, button.gvc-primary {{ background-color: {YELLOW}; color: #000; border-color: {YELLOW}; }}
-button.gvc-danger:hover {{ border-color: {ORANGE}; color: {ORANGE}; }}
-entry, spinbutton, combobox button, combobox entry {{ background-image: none; background-color: #111; color: #eaeaea;
-  border: 1px solid {LINE}; border-radius: 4px; box-shadow: none; min-height: 24px; }}
-entry:focus, spinbutton:focus {{ border-color: {YELLOW}; }}
-spinbutton button {{ padding: 0 4px; }}
-toolbar-box, .gvc-toolbar {{ background-color: {PANEL}; padding: 4px 6px; border-bottom: 1px solid {LINE}; }}
-.gvc-status {{ background-color: {BLACK}; color: #9a9a9a; padding: 3px 10px; border-top: 1px solid {LINE}; font-size: 9pt; }}
-.gvc-title {{ color: {YELLOW}; font-weight: bold; font-size: 15pt; }}
-.gvc-muted {{ color: #8a8a8a; }}
-.gvc-card {{ background-color: #111; border: 1px solid {LINE}; border-radius: 8px; padding: 8px; }}
-textview, textview text {{ background-color: #121212; color: #eaeaea; caret-color: {YELLOW}; }}
-textview.gvc-paper, textview.gvc-paper text {{ background-color: #ffffff; color: #111111; caret-color: #111111; }}
-textview selection, textview text selection {{ background-color: {YELLOW}; color: #000; }}
-scrolledwindow {{ border: none; }}
-scrollbar {{ background-color: {BLACK}; }}
-scrollbar slider {{ background-color: #333; border-radius: 6px; min-width: 9px; min-height: 9px; }}
-scrollbar slider:hover {{ background-color: {YELLOW}; }}
-list, row {{ background-color: {PANEL}; color: #eaeaea; }}
-row:selected {{ background-color: #1d1d1d; border-left: 3px solid {YELLOW}; }}
-tooltip, tooltip * {{ background-color: {BLACK}; color: #eaeaea; }}
-"""
 
 
 IS_WIN = os.name == "nt"
 FROZEN = bool(getattr(sys, "frozen", False))
+THEME_FILE = os.path.expanduser("~/.config/gvc-os/theme")
+_THEME_PROVIDER = None
+
+
+def current_theme():
+    try:
+        with open(THEME_FILE, encoding="utf-8") as handle:
+            return "light" if handle.read().strip() == "light" else "dark"
+    except OSError:
+        return "dark"
+
+
+def _theme_css(theme):
+    if theme == "light":
+        bg, surface, elevated, line = "#f3f5f9", "#ffffff", "#eef2f8", "#dce3ee"
+        text, muted, accent, accent_text = "#202735", "#697487", "#3978d2", "#ffffff"
+        canvas, paper_text = "#ffffff", "#202735"
+    else:
+        bg, surface, elevated, line = "#171c27", "#202735", "#283142", "#384356"
+        text, muted, accent, accent_text = "#f4f6fb", "#a7b0c0", "#5a8ed8", "#ffffff"
+        canvas, paper_text = "#121722", "#f4f6fb"
+    return f"""
+* {{ font-family: "DejaVu Sans", sans-serif; }}
+window, .background {{ background-color: {bg}; color: {text}; }}
+menubar, menubar > menuitem {{ background-color: {surface}; color: {text}; padding: 5px 8px; }}
+menubar > menuitem:hover {{ background-color: {elevated}; color: {text}; }}
+menu, .menu, .popup {{ background-color: {surface}; color: {text}; border: 1px solid {line}; border-radius: 12px; }}
+menuitem {{ padding: 5px 8px; }}
+menuitem:hover {{ background-color: {elevated}; color: {text}; }}
+separator {{ background-color: {line}; min-height: 1px; min-width: 1px; }}
+button {{ background-image: none; background-color: {elevated}; color: {text}; border: 1px solid {line};
+  border-radius: 11px; padding: 6px 11px; box-shadow: none; text-shadow: none; min-height: 30px; }}
+button:hover, button:focus {{ background-color: {surface}; border-color: {accent}; }}
+button:active {{ background-color: {accent}; color: {accent_text}; }}
+button:checked, button.gvc-primary {{ background-color: {accent}; color: {accent_text}; border-color: {accent}; }}
+button.gvc-danger:hover {{ border-color: {ORANGE}; color: {ORANGE}; }}
+entry, spinbutton, combobox button, combobox entry {{ background-image: none; background-color: {surface}; color: {text};
+  border: 1px solid {line}; border-radius: 11px; box-shadow: none; min-height: 30px; padding: 4px 8px; }}
+entry:focus, spinbutton:focus {{ border-color: {accent}; }}
+spinbutton button {{ padding: 0 5px; }}
+toolbar-box, .gvc-toolbar {{ background-color: {bg}; padding: 6px 8px; border-bottom: 1px solid {line}; }}
+.gvc-status {{ background-color: {surface}; color: {muted}; padding: 6px 12px; border-top: 1px solid {line}; font-size: 9pt; }}
+.gvc-title {{ color: {accent}; font-weight: bold; font-size: 15pt; }}
+.gvc-muted {{ color: {muted}; }}
+.gvc-card {{ background-color: {surface}; border: 1px solid {line}; border-radius: 14px; padding: 12px; }}
+textview, textview text {{ background-color: {canvas}; color: {paper_text}; caret-color: {accent}; }}
+textview.gvc-paper, textview.gvc-paper text {{ background-color: #ffffff; color: #202020; caret-color: #202020; }}
+textview selection, textview text selection {{ background-color: {accent}; color: #ffffff; }}
+scrolledwindow {{ border: none; }}
+scrollbar {{ background-color: {bg}; }}
+scrollbar slider {{ background-color: {line}; border-radius: 8px; min-width: 10px; min-height: 10px; }}
+scrollbar slider:hover {{ background-color: {accent}; }}
+list, row {{ background-color: {bg}; color: {text}; }}
+row:selected {{ background-color: {elevated}; border-left: 3px solid {accent}; }}
+tooltip, tooltip * {{ background-color: {surface}; color: {text}; }}
+"""
+
+
+def _apply_gtk_theme(theme):
+    global _THEME_PROVIDER
+    settings = Gtk.Settings.get_default()
+    settings.set_property("gtk-application-prefer-dark-theme", theme == "dark")
+    provider = Gtk.CssProvider()
+    provider.load_from_data(_theme_css(theme).encode("utf-8"))
+    screen = Gdk.Screen.get_default()
+    if _THEME_PROVIDER:
+        Gtk.StyleContext.remove_provider_for_screen(screen, _THEME_PROVIDER)
+    Gtk.StyleContext.add_provider_for_screen(screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+    _THEME_PROVIDER = provider
+
+
+def set_theme(theme):
+    if theme == "toggle":
+        theme = "light" if current_theme() == "dark" else "dark"
+    if theme not in ("dark", "light"):
+        raise ValueError("O tema deve ser dark, light ou toggle.")
+    if not IS_WIN:
+        try:
+            subprocess.run(["gvc-theme", theme], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            pass
+    _apply_gtk_theme(theme)
+    return theme
 
 
 def app_root():
@@ -85,11 +135,7 @@ def init_app(prgname, icon_name, icon_file):
     """Define app-id (ícone/agrupamento na Waybar), ícone padrão e tema escuro."""
     GLib.set_prgname(prgname)
     GLib.set_application_name(prgname.upper().replace("-", " "))
-    settings = Gtk.Settings.get_default()
-    settings.set_property("gtk-application-prefer-dark-theme", True)
-    prov = Gtk.CssProvider()
-    prov.load_from_data(CSS.encode())
-    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+    _apply_gtk_theme(current_theme())
     theme = Gtk.IconTheme.get_default()
     here = os.path.dirname(os.path.abspath(__file__))
     for d in res_dirs():
@@ -166,7 +212,7 @@ def button(label=None, icon=None, tooltip=None, handler=None, toggle=False, mark
         b.set_tooltip_text(tooltip)
     if handler:
         b.connect("toggled" if toggle else "clicked", handler)
-    b.set_can_focus(False)
+    b.set_can_focus(True)
     return b
 
 
@@ -214,6 +260,18 @@ def build_menubar(window, spec):
             menu.append(mi)
         top.set_submenu(menu)
         bar.append(top)
+    appearance = Gtk.MenuItem(label="Aparência")
+    appearance_menu = Gtk.Menu()
+    light = Gtk.RadioMenuItem.new_with_label(None, "Modo claro")
+    dark = Gtk.RadioMenuItem.new_with_label_from_widget(light, "Modo escuro")
+    light.set_active(current_theme() == "light")
+    dark.set_active(current_theme() == "dark")
+    light.connect("toggled", lambda item: set_theme("light") if item.get_active() else None)
+    dark.connect("toggled", lambda item: set_theme("dark") if item.get_active() else None)
+    appearance_menu.append(light)
+    appearance_menu.append(dark)
+    appearance.set_submenu(appearance_menu)
+    bar.append(appearance)
     return bar
 
 
