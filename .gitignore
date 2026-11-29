@@ -1,0 +1,27 @@
+# Diretórios temporários de build
+work/
+chroot/
+staging/
+
+# Imagens geradas
+out/
+*.iso
+*.img
+*.squashfs
+
+# Caches e logs
+.cache/
+__pycache__/
+*.log
+*.tmp
+
+# Arquivos de sistema Windows / Linux / macOS
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
+
+# Segredos
+.env
+.env.*
