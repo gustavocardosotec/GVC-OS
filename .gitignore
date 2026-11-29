@@ -25,3 +25,6 @@ desktop.ini
 # Segredos
 .env
 .env.*
+
+#Markdown
+CLAUDE.md
