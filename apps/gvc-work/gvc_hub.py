@@ -70,20 +70,7 @@ def unique_path(folder, name, ext):
 
 
 # --------------------------------------------------------------------------- execução dos apps
-def _win_exe(app_id):
-    """No Windows (instalador) cada app é um gvc-<app>.exe ao lado do GVC WORK."""
-    base = os.path.dirname(sys.executable) if C.FROZEN else HERE
-    p = os.path.join(base, f"gvc-{app_id}.exe")
-    return p if os.path.exists(p) else None
-
-
 def launcher_cmd(app_id):
-    if C.IS_WIN:
-        exe = _win_exe(app_id)
-        if exe:
-            return [exe]
-        mod = os.path.join(HERE, f"gvc_{app_id}.py")
-        return [sys.executable, mod] if (not C.FROZEN and os.path.exists(mod)) else None
     exe = shutil.which(f"gvc-{app_id}")
     if exe:
         return [exe]
@@ -92,8 +79,6 @@ def launcher_cmd(app_id):
 
 
 def is_installed(app_id):
-    if C.IS_WIN:
-        return _win_exe(app_id) is not None
     return shutil.which(f"gvc-{app_id}") is not None or os.path.exists(f"/usr/share/applications/gvc-{app_id}.desktop")
 
 
@@ -101,17 +86,14 @@ def launch(app_id, files=()):
     cmd = launcher_cmd(app_id)
     if not cmd:
         return False
-    if C.IS_WIN:
-        subprocess.Popen(cmd + list(files), creationflags=0x00000008 | 0x00000200)  # DETACHED_PROCESS | NEW_PROCESS_GROUP
-    else:
-        subprocess.Popen(cmd + list(files), start_new_session=True)
+    subprocess.Popen(cmd + list(files), start_new_session=True)
     return True
 
 
 def terminal_cmd():
     for t in ("gvc-comands", "foot", "xterm"):
         if shutil.which(t):
-            return [t, "-e"] if t != "xterm" else [t, "-e"]
+            return [t, "-e"]
     return None
 
 
@@ -144,10 +126,9 @@ class Hub(Gtk.Window):
         col.pack_start(self.theme_button, False, False, 0)
         col.pack_start(C.button("Novo arquivo...", handler=lambda w: self.new_file_dialog()), False, False, 0)
         row = Gtk.Box(spacing=4)
-        if not C.IS_WIN:
-            row.pack_start(C.button("Instalar tudo", handler=lambda w: self.setup("install", "all")), True, True, 0)
-            row.pack_start(C.button("Remover tudo", handler=lambda w: self.setup("remove", "all")), True, True, 0)
-            col.pack_start(row, False, False, 0)
+        row.pack_start(C.button("Instalar tudo", handler=lambda w: self.setup("install", "all")), True, True, 0)
+        row.pack_start(C.button("Remover tudo", handler=lambda w: self.setup("remove", "all")), True, True, 0)
+        col.pack_start(row, False, False, 0)
         head.pack_start(col, False, False, 0)
         root.pack_start(head, False, False, 0)
 
@@ -203,10 +184,6 @@ class Hub(Gtk.Window):
             nb = C.button("Novo...", handler=lambda w, a=app_id: self.new_file_dialog(a))
             nb.set_sensitive(avail and bool(_t))
             btns.pack_start(nb, False, False, 0)
-            if C.IS_WIN:  # no Windows instalar/remover é feito pelo instalador/desinstalador do Windows
-                card.pack_start(btns, False, False, 4)
-                self.list.pack_start(card, False, False, 0)
-                continue
             action = "remove" if installed else "install"
             ib = C.button("Remover" if installed else "Instalar", handler=lambda w, a=app_id, ac=action: self.setup(ac, a))
             if installed:
@@ -229,7 +206,8 @@ class Hub(Gtk.Window):
         if not os.path.exists(setup_bin) or term is None:
             C.message(self, "Instalador indisponível", "gvc-work-setup ou o terminal GVC COMANDS não foi encontrado.", Gtk.MessageType.WARNING)
             return
-        cmd = term + ["sh", "-c", f'sudo "{os.path.abspath(setup_bin)}" {action} {target}; echo; read -r -p "Pressione Enter para fechar..." _']
+        script = f'sudo "{os.path.abspath(setup_bin)}" {action} {target}; echo; read -r -p "Pressione Enter para fechar..." _'
+        cmd = term + ["bash", "-c", script]
         self.busy = True
         proc = subprocess.Popen(cmd, start_new_session=True)
         GLib.child_watch_add(GLib.PRIORITY_DEFAULT, proc.pid, self.on_setup_done)

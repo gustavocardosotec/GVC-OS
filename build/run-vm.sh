@@ -10,6 +10,7 @@ ISO="$ROOT_DIR/out/gvc-os-amd64.iso"
 command -v qemu-system-x86_64 >/dev/null 2>&1 || { echo "ERRO: instale o QEMU (sudo apt install qemu-system-x86)." >&2; exit 1; }
 [ -f "$ISO" ] || { echo "ERRO: ISO não encontrada: $ISO (rode: sudo ./build/build.sh)" >&2; exit 1; }
 
+# shellcheck disable=SC2054  # a vírgula faz parte da sintaxe do QEMU
 args=(-m 2G -smp 2 -cdrom "$ISO" -boot d -vga virtio -device virtio-net-pci,netdev=n0 -netdev user,id=n0)
 
 if [ -w /dev/kvm ]; then

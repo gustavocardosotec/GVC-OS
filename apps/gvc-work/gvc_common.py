@@ -25,10 +25,6 @@ CREDITS_FILE = "/usr/share/gvc-os/CREDITS"
 BLACK, PANEL, LINE = "#10141d", "#171c27", "#303a4b"
 YELLOW, ORANGE = "#FCB825", "#F18D76"
 
-
-
-IS_WIN = os.name == "nt"
-FROZEN = bool(getattr(sys, "frozen", False))
 THEME_FILE = os.path.expanduser("~/.config/gvc-os/theme")
 _THEME_PROVIDER = None
 
@@ -71,12 +67,16 @@ entry:focus, spinbutton:focus {{ border-color: {accent}; }}
 spinbutton button {{ padding: 0 5px; }}
 toolbar-box, .gvc-toolbar {{ background-color: {bg}; padding: 6px 8px; border-bottom: 1px solid {line}; }}
 .gvc-status {{ background-color: {surface}; color: {muted}; padding: 6px 12px; border-top: 1px solid {line}; font-size: 9pt; }}
+.gvc-status label {{ color: {muted}; }}
 .gvc-title {{ color: {accent}; font-weight: bold; font-size: 15pt; }}
 .gvc-muted {{ color: {muted}; }}
 .gvc-card {{ background-color: {surface}; border: 1px solid {line}; border-radius: 14px; padding: 12px; }}
 textview, textview text {{ background-color: {canvas}; color: {paper_text}; caret-color: {accent}; }}
 textview.gvc-paper, textview.gvc-paper text {{ background-color: #ffffff; color: #202020; caret-color: #202020; }}
 textview selection, textview text selection {{ background-color: {accent}; color: #ffffff; }}
+button.link, button.flat {{ background-color: transparent; border-color: transparent; padding: 2px 4px; min-height: 0; }}
+button.link:hover {{ background-color: transparent; border-color: transparent; }}
+button.link label {{ color: {accent}; }}
 scrolledwindow {{ border: none; }}
 scrollbar {{ background-color: {bg}; }}
 scrollbar slider {{ background-color: {line}; border-radius: 8px; min-width: 10px; min-height: 10px; }}
@@ -105,24 +105,21 @@ def set_theme(theme):
         theme = "light" if current_theme() == "dark" else "dark"
     if theme not in ("dark", "light"):
         raise ValueError("O tema deve ser dark, light ou toggle.")
-    if not IS_WIN:
-        try:
-            subprocess.run(["gvc-theme", theme], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except OSError:
-            pass
+    try:
+        subprocess.run(["gvc-theme", theme], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
     _apply_gtk_theme(theme)
     return theme
 
 
 def app_root():
-    """Pasta do app: do executável (Windows/PyInstaller) ou do repositório."""
-    if FROZEN:
-        return getattr(sys, "_MEIPASS", os.path.dirname(sys.executable))
+    """Pasta onde está o código do app."""
     return os.path.dirname(os.path.abspath(__file__))
 
 
 def res_dirs():
-    """Pastas onde procurar assets/work (repositório, payload do sistema, pasta do instalador Windows)."""
+    """Pastas onde procurar assets/work (repositório e payload do sistema)."""
     here = os.path.dirname(os.path.abspath(__file__))
     return (os.path.join(app_root(), "assets", "work"),
             os.path.join(here, "..", "..", "assets", "work"),
@@ -137,9 +134,9 @@ def init_app(prgname, icon_name, icon_file):
     GLib.set_application_name(prgname.upper().replace("-", " "))
     _apply_gtk_theme(current_theme())
     theme = Gtk.IconTheme.get_default()
-    here = os.path.dirname(os.path.abspath(__file__))
     for d in res_dirs():
-        theme.append_search_path(os.path.join(d, "hicolor")) if os.path.isdir(os.path.join(d, "hicolor")) else None
+        if os.path.isdir(os.path.join(d, "hicolor")):
+            theme.append_search_path(os.path.join(d, "hicolor"))
     if theme.has_icon(icon_name):
         Gtk.Window.set_default_icon_name(icon_name)
     else:
@@ -158,7 +155,6 @@ def app_pixbuf(name, icon_file, size):
             return theme.load_icon(name, size, 0)
     except GLib.Error:
         pass
-    here = os.path.dirname(os.path.abspath(__file__))
     for d in res_dirs():
         p = os.path.join(d, icon_file)
         if os.path.exists(p):

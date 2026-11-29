@@ -11,6 +11,8 @@
 #   EXTRA_PACKAGES pacotes extras separados por espaço
 #   GVC_WORK_PREINSTALL  1 (padrão) = GVC WORK já instalado de fábrica; 0 = só o instalador (gvc-work-setup + payload
 #                        + hub) fica na ISO e cada app é instalado depois pelo usuário
+#   GVC_FIRMWARE   0 (padrão) = ISO enxuta; 1 = inclui firmware não livre (Wi-Fi, GPU AMD, Realtek...) para
+#                  hardware real. Aumenta a ISO em algumas centenas de MB.
 # =============================================================================
 set -euo pipefail
 
@@ -25,7 +27,8 @@ DEBIAN_SUITE="${DEBIAN_SUITE:-trixie}"
 DEBIAN_MIRROR="${DEBIAN_MIRROR:-http://deb.debian.org/debian}"
 EXTRA_PACKAGES="${EXTRA_PACKAGES:-}"
 GVC_WORK_PREINSTALL="${GVC_WORK_PREINSTALL:-1}"
-GVC_VERSION="0.1.0"
+GVC_FIRMWARE="${GVC_FIRMWARE:-0}"
+GVC_VERSION="0.2.0"
 GVC_LIVE_USER="gvc"
 
 log()  { printf '\n\e[1;33m[GVC OS]\e[0m %s\n' "$*"; }
@@ -106,7 +109,7 @@ stage_chroot() {
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C
 
-echo "deb $DEBIAN_MIRROR $DEBIAN_SUITE main" > /etc/apt/sources.list
+echo "deb $DEBIAN_MIRROR $DEBIAN_SUITE main non-free-firmware" > /etc/apt/sources.list
 apt-get update
 
 # Base do initramfs primeiro: zstd (initrd comprimido em zstd) e plymouth-label (texto/fonte)
@@ -118,14 +121,22 @@ echo 'COMPRESS=zstd' > /etc/initramfs-tools/conf.d/gvc-compress
 apt-get install -y --no-install-recommends \\
   linux-image-amd64 live-boot systemd-sysv dbus libpam-systemd systemd-timesyncd tzdata \\
   network-manager pipewire pipewire-pulse wireplumber pavucontrol \\
-  labwc waybar foot wofi swaybg wlr-randr grim slurp wl-clipboard \\
+  labwc waybar foot wofi swaybg wlr-randr grim slurp wl-clipboard xkb-data dbus-user-session dbus-bin polkitd \\
   pcmanfm gvfs udisks2 libglib2.0-bin mousepad imv \\
-  adwaita-icon-theme librsvg2-common shared-mime-info \\
+  adwaita-icon-theme librsvg2-common shared-mime-info desktop-file-utils libgtk-3-bin gsettings-desktop-schemas xdg-utils \\
   flatpak libfuse2t64 \\
   mesa-vulkan-drivers libgl1-mesa-dri \\
   fonts-dejavu-core locales sudo ca-certificates curl nano less procps \\
   python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-poppler-0.18 python3-openpyxl fonts-liberation2 \\
   iproute2 iputils-ping pciutils usbutils kmod $EXTRA_PACKAGES
+
+# Firmware não livre opcional (hardware real)
+if [ "$GVC_FIRMWARE" = "1" ]; then
+  apt-get install -y --no-install-recommends firmware-linux firmware-iwlwifi firmware-realtek firmware-atheros firmware-amd-graphics
+fi
+
+# Teclado do console (TTY) em português do Brasil
+printf 'XKBMODEL="pc105"\\nXKBLAYOUT="br"\\nXKBVARIANT=""\\nXKBOPTIONS=""\\nBACKSPACE="guess"\\n' > /etc/default/keyboard
 
 # Locale
 sed -i 's/^# *\\(pt_BR.UTF-8\\)/\\1/; s/^# *\\(en_US.UTF-8\\)/\\1/' /etc/locale.gen
@@ -140,8 +151,12 @@ systemctl enable systemd-timesyncd || true
 ln -sf /usr/share/zoneinfo/America/Sao_Paulo /etc/localtime
 echo 'America/Sao_Paulo' > /etc/timezone
 
-# Usuário live (sem senha de root)
-useradd -m -s /bin/bash -G sudo,audio,video,netdev,input $GVC_LIVE_USER || true
+# Usuário live (sem senha de root). Cria os grupos que faltarem: se um deles não existir o useradd falha e a
+# sessão não inicia.
+for g in sudo audio video netdev input render plugdev; do
+  getent group "\$g" >/dev/null || groupadd -r "\$g"
+done
+id $GVC_LIVE_USER >/dev/null 2>&1 || useradd -m -s /bin/bash -G sudo,audio,video,netdev,input,render,plugdev $GVC_LIVE_USER
 echo '$GVC_LIVE_USER:$GVC_LIVE_USER' | chpasswd
 passwd -l root
 
@@ -214,7 +229,7 @@ stage_files() {
   log "Copiando config/, tools/ e assets/"
   local skel="$CHROOT_DIR/etc/skel" home="$CHROOT_DIR/home/$GVC_LIVE_USER" t
 
-  install -d "$skel/.config"/{labwc,waybar,foot,wofi}
+  install -d "$skel/.config"/{labwc,waybar,foot,wofi,gtk-3.0}
   cp "$ROOT_DIR"/config/labwc/*  "$skel/.config/labwc/"
   cp "$ROOT_DIR/config/waybar/style.css" "$skel/.config/waybar/"
   install -d "$CHROOT_DIR/usr/share/gvc-os/waybar"
@@ -253,9 +268,19 @@ stage_files() {
       fi
     done
   }
-  apply_optional_icon GVC_Images "imv*.desktop" imv
+  apply_optional_icon GVC_Images "imv*.desktop" imv "GVC Images"
   apply_optional_icon GVC_Songs "pavucontrol*.desktop" gvc-songs "GVC Songs"
   apply_optional_icon GVC_Power "gvc-power.desktop" gvc-power
+
+  # Entradas genéricas dos programas-base não aparecem no GVC Menu (o sistema usa as próprias: GVC COMANDS, GVC Explorer)
+  local hide
+  for hide in foot foot-server footclient pcmanfm-desktop-pref libfm-pref-apps; do
+    if [ -f "$CHROOT_DIR/usr/share/applications/$hide.desktop" ]; then
+      # NoDisplay precisa ficar dentro de [Desktop Entry] (e não depois dos grupos [Desktop Action ...])
+      grep -q '^NoDisplay=' "$CHROOT_DIR/usr/share/applications/$hide.desktop" || \
+        sed -i '0,/^\[Desktop Entry\]/s//[Desktop Entry]\nNoDisplay=true/' "$CHROOT_DIR/usr/share/applications/$hide.desktop"
+    fi
+  done
 
   # Ferramentas próprias em /usr/local/bin
   for t in "$ROOT_DIR"/tools/*; do
@@ -315,12 +340,18 @@ set timeout=3
 set color_normal=white/black
 set color_highlight=black/yellow
 
+set gfxpayload=keep
+
 menuentry "GVC OS" {
   linux  /live/vmlinuz boot=live components quiet splash
   initrd /live/initrd.img
 }
 menuentry "GVC OS (modo seguro - nomodeset)" {
   linux  /live/vmlinuz boot=live components nomodeset
+  initrd /live/initrd.img
+}
+menuentry "GVC OS (carregar tudo na RAM)" {
+  linux  /live/vmlinuz boot=live components toram quiet splash
   initrd /live/initrd.img
 }
 GRUBCFG
@@ -331,8 +362,8 @@ GRUBCFG
 }
 
 main() {
-  [ "${1:-}" = "--clean" ] && { check_env; clean_work; }
   check_env
+  if [ "${1:-}" = "--clean" ]; then clean_work; fi
   stage_assets
   stage_debootstrap
   stage_chroot

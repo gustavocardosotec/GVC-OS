@@ -51,7 +51,9 @@ A ISO será gerada em `out/gvc-os-amd64.iso`. Para recompilar do zero:
 sudo bash build/build.sh --clean
 ```
 
-Variáveis opcionais: `DEBIAN_SUITE` (padrão `trixie`), `DEBIAN_MIRROR` e `EXTRA_PACKAGES`.
+Variáveis opcionais: `DEBIAN_SUITE` (padrão `trixie`), `DEBIAN_MIRROR`, `EXTRA_PACKAGES`, `GVC_WORK_PREINSTALL` (padrão `1`) e `GVC_FIRMWARE` (padrão `0`; com `1` inclui firmware não livre de Wi-Fi e GPU para hardware real, aumentando a ISO).
+
+O menu do GRUB da ISO tem três entradas: **GVC OS**, **modo seguro** (`nomodeset`) e **carregar tudo na RAM** (`toram`).
 
 ## Testando em máquina virtual
 
@@ -62,7 +64,7 @@ bash build/run-vm.sh            # BIOS
 UEFI=1 bash build/run-vm.sh     # UEFI (requer o pacote ovmf)
 ```
 
-O script usa 2 GB de RAM e 2 vCPUs, com aceleração KVM quando disponível.
+O script usa 2 GB de RAM e 2 vCPUs, com aceleração KVM quando disponível. Em máquina virtual, a sessão detecta a virtualização e usa renderização por software automaticamente; em hardware real usa a GPU.
 
 ### VirtualBox
 
@@ -77,7 +79,7 @@ A imagem inicia em modo live com login automático no usuário `gvc` (senha `gvc
 
 ### Interface
 
-- **GVC Menu:** launcher pesquisável com ícones e abertura por clique único. A tecla `Super` também abre o menu.
+- **GVC Menu:** launcher pesquisável com ícones e abertura por clique único, com os aplicativos GVC em primeiro lugar. `Super` abre e fecha o menu; `Esc` ou um clique fora também fecham.
 - **Dock inferior centralizada:** barra flutuante com GVC Menu, apps fixados, janelas abertas e indicadores do sistema. Inicia com a sessão gráfica. Clique direito nos ícones para fixar/desafixar ou ver a localização do atalho no GVC Explorer; não há um aplicativo separado para configurar a dock.
 - **Aparência:** o sistema e os aplicativos GTK do GVC WORK oferecem modos claro e escuro; `GVC Settings` inclui o seletor de aparência.
 - **Apps fixados:** use o botão direito nos ícones da dock ou nos apps do GVC Menu; também há controles em GVC Settings > Dock e no comando interno `gvc-dock`.
@@ -138,6 +140,10 @@ execute `bash build/gen-assets.sh` antes de gerar a ISO.
   `GVC_WORK_PREINSTALL=0 sudo ./build/build.sh` só o GVC WORK (hub) e o instalador ficam na ISO e o payload é guardado em
   `/usr/share/gvc-work/payload`; cada app é instalado depois (`sudo gvc-work-setup install docs`).
 - **Pacote Debian:** `./build/make-deb.sh` gera `out/gvc-work_0.1.0_all.deb` (`sudo apt install ./out/gvc-work_0.1.0_all.deb`).
+
+## Estado de testes
+
+Validado em ambiente de desenvolvimento: scripts (`bash -n` + `shellcheck`), todos os aplicativos GVC WORK e o GVC Menu abrindo em um display virtual, o instalador `gvc-work-setup` e a geração da dock. O build completo da ISO e o boot em VM ou hardware real ainda **não foram testados** nesta versão.
 
 ## Direitos autorais
 

@@ -52,6 +52,13 @@ resolve_icon() {
     gvc-comands) printf '%s' "$ICON_DIR/apps/GVC_COMANDS.png"; return ;;
     gvc-settings|gvc-config) printf '%s' "$ICON_DIR/apps/GVC_Settings.png"; return ;;
     gvc-explorer|pcmanfm) printf '%s' "$ICON_DIR/apps/GVC_Explorer.png"; return ;;
+    gvc-work)   printf '%s' "$ICON_DIR/apps/GVC_Work.png"; return ;;
+    gvc-docs)   printf '%s' "$ICON_DIR/apps/GVC_Docs.png"; return ;;
+    gvc-sheets) printf '%s' "$ICON_DIR/apps/GVC_Sheets.png"; return ;;
+    gvc-slides) printf '%s' "$ICON_DIR/apps/GVC_Slides.png"; return ;;
+    gvc-pdf)    printf '%s' "$ICON_DIR/apps/GVC_PDF.png"; return ;;
+    gvc-notes)  printf '%s' "$ICON_DIR/apps/GVC_Notes.png"; return ;;
+    pavucontrol|gvc-songs) printf '%s' "$ICON_DIR/apps/GVC_Songs.png"; return ;;
   esac
   icon="$(desktop_field "$f" Icon)"
   if [ -n "$icon" ] && [ -f "$icon" ]; then printf '%s' "$icon"; return; fi
@@ -100,7 +107,7 @@ cmd_start() {
   local runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" wayland_display="${WAYLAND_DISPLAY:-wayland-0}"
   generate_config
   mkdir -p "$HOME/.cache"
-  for attempt in {1..20}; do
+  for _ in {1..20}; do
     if [ -S "$runtime_dir/$wayland_display" ]; then break; fi
     sleep 1
   done

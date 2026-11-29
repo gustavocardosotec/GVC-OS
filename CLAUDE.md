@@ -15,7 +15,7 @@ O **GVC OS** é uma distribuição Linux baseada em **Debian Trixie (64-bit)** c
 
 - **Hardware antigo ou modesto:** meta de ~300 MB de RAM em idle, renderização leve e nenhum processo pesado desnecessário em segundo plano. Deve reviver notebooks antigos (ex.: linha Dell Vostro legada) e rodar liso em VMs. A meta de 300 MB ainda precisa ser medida; registrar o valor real ao medir.
 - **Hardware atual:** kernel do Debian Trixie (6.12+), gráficos modernos (Vulkan/OpenGL), GPUs dedicadas e integradas, aceleradores de IA e periféricos recentes sem gargalos artificiais.
-- Nota de teste: `WLR_RENDERER=pixman` em `config/labwc/environment` existe para VMs sem 3D. Em hardware real, remover essa linha para usar a GPU.
+- Renderizador: o `~/.profile` detecta VM com `systemd-detect-virt` e só então exporta `WLR_RENDERER=pixman` e `WLR_NO_HARDWARE_CURSORS=1` (evita tela preta em VMs sem 3D). Em hardware real o labwc usa a GPU normalmente. Não voltar a fixar `pixman` em `config/labwc/environment`.
 
 ## 4. Experiência e regras visuais do produto
 
@@ -23,13 +23,13 @@ Toda mudança visual deve seguir a skill de UI da Apple fornecida pelo usuário 
 legibilidade e consistência, e as imagens de referência macOS anexadas como inspiração estética. Criar uma identidade GVC
 própria; não copiar marcas ou telas da Apple literalmente.
 
-- **Dock inferior centralizada:** Waybar em `position: bottom`, com superfície flutuante arredondada, GVC Menu, ícones
+- **Dock inferior centralizada:** Waybar em `position: bottom` (`exclusive: true`, janelas maximizadas não ficam por baixo dela), com superfície flutuante arredondada, GVC Menu, ícones
   fixados, janelas abertas e indicadores do sistema. `config/labwc/autostart` deve iniciá-la automaticamente em toda
   sessão gráfica. `gvc-dock start` deve tolerar atraso do Wayland e reiniciar Waybar após falhas transitórias. Clique
   direito nos ícones oferece abrir, ver no GVC Explorer a pasta do atalho, e fixar/desafixar. Não criar um aplicativo
   separado só para personalizar a dock.
 - **GVC Menu:** nome oficial do menu/launcher (nunca “Menu Iniciar”). Tem busca prática, ícones de origem oficial,
-  suporte claro/escuro e abre apps em um único clique. Tecla `Super` ou `Super+Espaço` abre o menu. O ícone de sistema
+  suporte claro/escuro e abre apps em um único clique. Tecla `Super` ou `Super+Espaço` abre o menu e pressionar de novo (ou `Esc`, ou clicar fora) fecha; apps do GVC aparecem primeiro. Os tiles precisam de `background-image: none` no CSS, senão o GTK desenha o gradiente claro padrão e o texto branco fica ilegível. O ícone de sistema
   deve ser orgânico e integrado: sem caixa quadrada dura, moldura fechada ou borda geométrica seca.
 - **GVC Settings:** nome visível do aplicativo de configurações; `gvc-settings` é o comando e encaminha para
   `gvc-config` por compatibilidade. O painel oferece aparência clara/escura, sistema, hardware, horário, áudio, rede,
@@ -57,9 +57,9 @@ própria; não copiar marcas ou telas da Apple literalmente.
 
 ## 5. Arquitetura técnica atual
 
-Base: `debootstrap` (minbase, Debian Trixie) -> chroot -> SquashFS (xz) -> ISO híbrida BIOS+UEFI (`grub-mkrescue`). Sessão live: usuário `gvc`, login automático no tty1, `labwc` iniciado por `~/.profile`.
+Base: `debootstrap` (minbase, Debian Trixie) -> chroot -> SquashFS (xz) -> ISO híbrida BIOS+UEFI (`grub-mkrescue`). Sessão live: usuário `gvc`, login automático no tty1, `labwc` iniciado por `~/.profile` (sem `exec`: se o compositor falhar, o terminal continua e o log fica em `~/.cache/labwc.log`). O `build.sh` cria os grupos `sudo audio video netdev input render plugdev` antes do `useradd`, porque um grupo ausente faz o `useradd` falhar e a sessão live não sobe. `GVC_FIRMWARE=1` inclui firmware não livre (componente `non-free-firmware`) para hardware real; o padrão é 0 para manter a ISO enxuta. O GRUB oferece normal, modo seguro (`nomodeset`) e carregar tudo na RAM (`toram`).
 
-Pilha: `systemd`, `live-boot`, `plymouth` (+ `plymouth-label`), initramfs em `zstd`, PipeWire/WirePlumber, NetworkManager, `labwc`, `waybar`, `wofi`, `foot`, `swaybg`, `pcmanfm`, `mousepad`, `imv`, `pavucontrol` (nome visível GVC Songs), `grim`/`slurp`/`wl-clipboard`, `wlr-randr`, `flatpak`.
+Pilha: `systemd`, `live-boot`, `dbus-user-session`, `polkitd`, `xkb-data` (sem ele o labwc não tem mapa de teclado), `libgtk-3-bin`, `gsettings-desktop-schemas`, `plymouth` (+ `plymouth-label`), initramfs em `zstd`, PipeWire/WirePlumber, NetworkManager, `labwc`, `waybar`, `wofi`, `foot`, `swaybg`, `pcmanfm`, `mousepad`, `imv`, `pavucontrol` (nome visível GVC Songs), `grim`/`slurp`/`wl-clipboard`, `wlr-randr`, `flatpak`.
 
 ### Estrutura de pastas
 
@@ -72,7 +72,7 @@ Pilha: `systemd`, `live-boot`, `plymouth` (+ `plymouth-label`), initramfs em `zs
 | `assets/icons/` | Ícones brancos da dock (apps, terminal, arquivos, configurações, energia) |
 | `assets/icons/apps/` | Biblioteca versionada das imagens de origem de todos os apps GVC, com instruções e nomes reservados para imagens pendentes |
 | `assets/wallpaper/` | Papel de parede padrão |
-| `config/labwc/` | `rc.xml` (atalhos), `autostart`, `environment`, `themerc` |
+| `config/labwc/` | `rc.xml` (atalhos), `autostart`, `environment`, `themerc-override` (o labwc só lê este nome; `gvc-theme` o troca entre claro/escuro a partir de `config/themes/labwc-*.themerc`) |
 | `config/waybar/` | `config.template.jsonc` (modelo da dock, usado por `gvc-dock`) e `style.css` |
 | `config/wofi/`, `config/foot/` | Tema do lançador e do GVC COMANDS |
 | `config/plymouth/gvc-os/` | Tema de splash (logo centralizada em preto, sem barra) |
@@ -111,6 +111,10 @@ Cinco apps GTK3 + Python (`gvc-docs`, `gvc-sheets`, `gvc-slides`, `gvc-pdf`, `gv
 Pré-instalação: `GVC_WORK_PREINSTALL` (padrão 1) no `build.sh`; com 0 só hub + payload. Pacote `.deb`: `build/make-deb.sh`.
 
 Comandos: `gvc-docs [arquivo]`, `gvc-sheets [arquivo]`, `gvc-slides [arquivo]`, `gvc-pdf arquivo.pdf`, `gvc-notes [arquivo]`, `gvc-work`, `sudo gvc-work-setup install all`.
+
+## 8b. Estado de testes (versão 0.2.0)
+
+Testado em ambiente de desenvolvimento (Xvfb): sintaxe e `shellcheck` de todos os scripts, abertura de GVC DOCS, SHEETS, SLIDES, PDF, NOTES, GVC WORK e GVC Menu, criação de arquivos pelo hub, instalador `gvc-work-setup` com `DESTDIR` (install, verify, list, remove), geração da configuração da dock (JSON válido, ícones resolvidos) e troca de tema. **Não testado:** build completo da ISO (`debootstrap`, SquashFS, GRUB), boot em VM/hardware real, Waybar/labwc/wofi em execução e o consumo de RAM real. Registrar o resultado ao testar.
 
 ## 9. Créditos de autoria (exceção autorizada à regra de privacidade)
 

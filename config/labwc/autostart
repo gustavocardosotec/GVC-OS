@@ -1,3 +1,4 @@
-# GVC OS - fundo e dock da sessão labwc
+# GVC OS - sessão labwc: ambiente, fundo e dock
+dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE >/dev/null 2>&1 &
 swaybg -i /usr/share/backgrounds/gvc-os/wallpaper.png -m fill >/dev/null 2>&1 &
 gvc-dock start >/dev/null 2>&1 &

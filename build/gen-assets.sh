@@ -2,7 +2,7 @@
 # GVC OS - gera wallpaper, logos e ícones do sistema a partir das fontes oficiais.
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "$BASH_SOURCE")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOGO_SRC="$ROOT_DIR/assets/logo/GVC_Logo.jpeg"
 LOGO_DIR="$ROOT_DIR/assets/logo"
 WALL_DIR="$ROOT_DIR/assets/wallpaper"
@@ -51,7 +51,7 @@ fi
 while IFS=: read -r icon_name source; do
   [ -f "$APP_ICON_DIR/$source.png" ] || continue
   for size in 48 64 128 256 512; do
-    target="$ICON_DIR/hicolor/$size"x"$size/apps/$icon_name.png"
+    target="$ICON_DIR/hicolor/${size}x${size}/apps/$icon_name.png"
     mkdir -p "$(dirname "$target")"
     $IM "$APP_ICON_DIR/$source.png" -background none -trim +repage -resize "$size"x"$size" -gravity center -extent "$size"x"$size" "$target"
   done
@@ -72,7 +72,7 @@ for app in Docs Sheets Slides PDF Notes Work; do
   [ -f "$source" ] || continue
   lower="$(printf '%s' "$app" | tr '[:upper:]' '[:lower:]')"
   for size in 48 64 128 256 512; do
-    target="$ROOT_DIR/assets/work/hicolor/$size"x"$size/apps/gvc-$lower.png"
+    target="$ROOT_DIR/assets/work/hicolor/${size}x${size}/apps/gvc-$lower.png"
     mkdir -p "$(dirname "$target")"
     $IM "$source" -background none -trim +repage -resize "$size"x"$size" -gravity center -extent "$size"x"$size" "$target"
   done

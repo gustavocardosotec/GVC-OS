@@ -6,6 +6,6 @@ Comment=Abrir, instalar e criar arquivos nos aplicativos do GVC WORK
 Exec=gvc-work
 Icon=gvc-work
 Terminal=false
-Categories=Office;Utility;
+Categories=Office;
 Keywords=office;suite;docs;sheets;slides;pdf;notes;produtividade;
 StartupWMClass=gvc-work
