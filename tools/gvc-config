@@ -1,0 +1,292 @@
+#!/usr/bin/env bash
+# =============================================================================
+# gvc-config - Configurações do GVC OS
+# Tudo é lido ao vivo do sistema/hardware atual (nada fixo).
+#   gvc-config                 menu gráfico (wofi); em terminal, imprime o resumo
+#   gvc-config time|hardware|os|audio|network   imprime a seção uma vez
+#   gvc-config --live <seção>  atualiza a cada 2 s (q sai)
+#   gvc-config --menu [time]   abre o menu gráfico
+# =============================================================================
+set -euo pipefail
+
+TERMINAL_CMD="gvc-comands"
+ZONES_PRESET=(America/Sao_Paulo America/Manaus America/Cuiaba America/Recife America/Noronha UTC)
+SECTIONS="time hardware os audio network"
+
+have() { command -v "$1" >/dev/null 2>&1; }
+kv() {
+  local k="$1" pad
+  pad=$((18 - ${#k}))
+  if [ "$pad" -lt 1 ]; then pad=1; fi
+  printf '%s%*s%s\n' "$k" "$pad" "" "$2"
+}
+kvm() {
+  local k="$1" line first=1
+  while IFS= read -r line; do
+    if [ "$first" -eq 1 ]; then kv "$k" "$line"; first=0; else kv "" "$line"; fi
+  done <<< "$2"
+}
+
+# ------------------------------ leitura ao vivo ------------------------------
+timezone_now() {
+  local tz=""
+  if have timedatectl; then tz="$(timedatectl show -p Timezone --value 2>/dev/null || true)"; fi
+  if [ -z "$tz" ] && [ -r /etc/timezone ]; then tz="$(cat /etc/timezone)"; fi
+  [ -n "$tz" ] || tz="$(date +%Z)"
+  printf '%s' "$tz"
+}
+ntp_state() {
+  local v=""
+  if have timedatectl; then v="$(timedatectl show -p NTP --value 2>/dev/null || true)"; fi
+  printf '%s' "${v:-desconhecido}"
+}
+os_pretty() {
+  local p=""
+  if [ -r /etc/os-release ]; then p="$(. /etc/os-release && printf '%s %s' "${NAME:-}" "${VERSION_ID:-}")"; fi
+  printf '%s' "${p:-GVC OS}"
+}
+ram_summary() { free -m | awk '/^Mem:/ {printf "%.1f/%.1f GiB", $3/1024, $2/1024}'; }
+audio_summary() {
+  local s=""
+  if have wpctl; then
+    s="$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null | awk '{printf "volume %.0f%%%s", $2*100, ($3 ? " (mudo)" : "")}' || true)"
+  fi
+  printf '%s' "${s:-indisponível}"
+}
+net_summary() {
+  local s=""
+  if have nmcli; then s="$(nmcli -t -f STATE general 2>/dev/null || true)"; fi
+  printf '%s' "${s:-indisponível}"
+}
+
+# --------------------------------- seções ------------------------------------
+section_time() {
+  local n
+  kv "Hora:"          "$(date '+%H:%M:%S')"
+  kv "Data:"          "$(date '+%A, %d de %B de %Y')"
+  kv "Fuso horário:"  "$(timezone_now) ($(date +%Z), UTC$(date +%:z))"
+  case "$(ntp_state)" in yes) n="ligada" ;; no) n="desligada" ;; *) n="indisponível" ;; esac
+  kv "Sincronização:" "$n"
+}
+
+section_hardware() {
+  local model gpu out c n
+  model="$(lscpu 2>/dev/null | awk -F: '/^Model name/ {sub(/^[ \t]+/, "", $2); print $2; exit}' || true)"
+  [ -n "$model" ] || model="$(awk -F': ' '/model name/ {print $2; exit}' /proc/cpuinfo || true)"
+  kv "CPU:" "${model:-desconhecida} ($(nproc) threads)"
+  kv "RAM:" "$(free -m | awk '/^Mem:/ {printf "%d MiB em uso / %d MiB total", $3, $2}')"
+
+  gpu=""
+  if have lspci; then
+    gpu="$(lspci 2>/dev/null | grep -Ei 'vga|3d controller|display controller' | sed 's/^[^ ]* [^:]*: //' || true)"
+  fi
+  kvm "GPU:" "${gpu:-não detectada}"
+  kv  "Renderer:" "${WLR_RENDERER:-automático}"
+
+  out=""
+  for c in /sys/class/drm/card*-*; do
+    [ -e "$c/status" ] || continue
+    if [ "$(cat "$c/status")" = "connected" ]; then n="${c##*/}"; out="$out${n#card*-} "; fi
+  done
+  kv "Saídas de vídeo:" "${out:-nenhuma detectada}"
+
+  echo
+  echo "Armazenamento:"
+  lsblk -e7 -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS 2>/dev/null | sed 's/^/  /' || true
+  echo
+  df -hT -x tmpfs -x devtmpfs -x squashfs -x efivarfs 2>/dev/null | sed 's/^/  /' || true
+
+  echo
+  section_network
+}
+
+section_network() {
+  local d n st ip4
+  echo "Rede:"
+  for d in /sys/class/net/*; do
+    n="${d##*/}"
+    if [ "$n" = "lo" ]; then continue; fi
+    st="$(cat "$d/operstate" 2>/dev/null || echo '?')"
+    ip4="$(ip -4 -br addr show dev "$n" 2>/dev/null | awk '{print $3}' || true)"
+    printf '  %-14s %-8s %s\n' "$n" "$st" "${ip4:--}"
+  done
+  if have nmcli; then
+    nmcli -t -f NAME,DEVICE connection show --active 2>/dev/null | sed 's/^/  conexão: /' || true
+  fi
+}
+
+section_os() {
+  local res=""
+  kv "Sistema:"      "$(os_pretty)"
+  kv "Kernel:"       "$(uname -r)"
+  kv "Arquitetura:"  "$(uname -m)"
+  kv "Sessão:"       "${XDG_SESSION_TYPE:-desconhecida}"
+  kv "Compositor:"   "$(if pgrep -x labwc >/dev/null 2>&1; then echo labwc; else echo desconhecido; fi)"
+  kv "Uptime:"       "$(uptime -p)"
+  kv "Usuário:"      "$(id -un)@$(hostname)"
+  if have wlr-randr && [ -n "${WAYLAND_DISPLAY:-}" ]; then
+    res="$(wlr-randr 2>/dev/null | awk '/^[^ ]/ {o=$1} /current/ {print o ": " $1 " @ " $3 " Hz"}' || true)"
+  fi
+  kvm "Resolução:" "${res:-indisponível}"
+}
+
+section_audio() {
+  local dev=""
+  kv "Áudio:" "$(audio_summary)"
+  if have wpctl; then
+    dev="$(wpctl inspect @DEFAULT_AUDIO_SINK@ 2>/dev/null | awk -F'"' '/node.description/ {print $2; exit}' || true)"
+  fi
+  kv "Saída padrão:" "${dev:-indisponível}"
+}
+
+live_view() {
+  local sec="$1" key=""
+  while true; do
+    clear
+    printf '== GVC OS - %s (ao vivo, atualiza a cada 2 s - q para sair) ==\n\n' "$sec"
+    "section_$sec"
+    key=""
+    read -r -s -n1 -t 2 key || true
+    if [ "$key" = "q" ]; then break; fi
+  done
+}
+
+# --------------------------------- ações -------------------------------------
+menu() { wofi --dmenu --insensitive --prompt "$1" --width 600 --height 380 || true; }
+msg()  { printf '%s\nOK\n' "$1" | menu "GVC Configurações" >/dev/null; }
+
+restart_bar() {
+  if pgrep -x waybar >/dev/null 2>&1; then
+    pkill -x waybar || true
+    sleep 0.3
+    setsid waybar >/dev/null 2>&1 &
+  fi
+}
+
+open_terminal() { setsid "$TERMINAL_CMD" "$@" >/dev/null 2>&1 & }
+
+tz_menu() {
+  local cur choice tz z
+  cur="$(timezone_now)"
+  choice="$( { for z in "${ZONES_PRESET[@]}"; do
+                 if [ "$z" = "$cur" ]; then echo "* $z"; else echo "  $z"; fi
+               done
+               echo "  Lista completa do sistema..."; } | menu 'Fuso horário')"
+  [ -n "$choice" ] || return 0
+  choice="${choice:2}"
+  tz=""
+  case "$choice" in
+    "Lista completa"*) tz="$(timedatectl list-timezones 2>/dev/null | menu 'Todos os fusos')" ;;
+    *) tz="$choice" ;;
+  esac
+  [ -n "$tz" ] || return 0
+  if sudo -n /usr/bin/timedatectl set-timezone "$tz"; then restart_bar; else msg "Não foi possível alterar o fuso horário."; fi
+}
+
+set_datetime() {
+  local input parsed
+  input="$(printf '' | wofi --dmenu --prompt 'AAAA-MM-DD HH:MM' --width 600 --height 120 || true)"
+  [ -n "$input" ] || return 0
+  if ! parsed="$(date -d "$input" '+%Y-%m-%d %H:%M:%S' 2>/dev/null)"; then
+    msg "Formato inválido: $input"; return 0
+  fi
+  sudo -n /usr/bin/timedatectl set-ntp false || true
+  if sudo -n /usr/bin/timedatectl set-time "$parsed"; then restart_bar; else msg "Falha ao ajustar data e hora."; fi
+}
+
+time_menu() {
+  local c ntp label
+  while true; do
+    ntp="$(ntp_state)"
+    if [ "$ntp" = "yes" ]; then label="ligada"; else label="desligada"; fi
+    c="$(printf '%s\n' \
+      "Agora: $(date '+%H:%M:%S  %d/%m/%Y') - $(timezone_now)" \
+      "Alterar fuso horário" \
+      "Definir data e hora manualmente" \
+      "Sincronização automática (NTP): $label - alternar" \
+      "Sincronizar agora" \
+      "Voltar" | menu 'Horário e Data')"
+    case "$c" in
+      "Agora"*) ;;
+      "Alterar fuso"*) tz_menu ;;
+      "Definir data"*) set_datetime ;;
+      "Sincronização"*)
+        if [ "$ntp" = "yes" ]; then sudo -n /usr/bin/timedatectl set-ntp false || msg "Permissão negada."
+        else sudo -n /usr/bin/timedatectl set-ntp true || msg "Permissão negada."; fi ;;
+      "Sincronizar agora"*)
+        sudo -n /usr/bin/timedatectl set-ntp true || true
+        sudo -n /usr/bin/systemctl restart systemd-timesyncd || msg "Permissão negada." ;;
+      *) return 0 ;;
+    esac
+  done
+}
+
+audio_menu() {
+  local c
+  while true; do
+    c="$(printf '%s\n' \
+      "Abrir controle de volume (pavucontrol)" \
+      "Mudo: alternar" "Volume +5%" "Volume -5%" \
+      "Agora: $(audio_summary)" "Voltar" | menu 'Áudio')"
+    case "$c" in
+      "Abrir controle"*) setsid pavucontrol >/dev/null 2>&1 & return 0 ;;
+      "Mudo"*)      wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
+      "Volume +5%"*) wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+ ;;
+      "Volume -5%"*) wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- ;;
+      "Agora"*) ;;
+      *) return 0 ;;
+    esac
+  done
+}
+
+network_menu() {
+  local c
+  c="$(printf '%s\n' "Conexões (nmtui)" "Interfaces ao vivo" "Voltar" | menu 'Rede')"
+  case "$c" in
+    "Conexões"*) open_terminal -e nmtui ;;
+    "Interfaces"*) open_terminal -e gvc-config --live network ;;
+  esac
+}
+
+main_menu() {
+  local c
+  while true; do
+    c="$(printf '%s\n' \
+      "Horário e Data | $(date '+%H:%M  %d/%m/%Y') | $(timezone_now)" \
+      "Hardware | $(nproc) threads | RAM $(ram_summary)" \
+      "Sistema | $(os_pretty) | kernel $(uname -r)" \
+      "Áudio | $(audio_summary)" \
+      "Rede | $(net_summary)" \
+      "Dock | fixar e desafixar aplicativos" \
+      "Energia | desligar, reiniciar, sair" | menu 'GVC Configurações')"
+    case "$c" in
+      "Horário"*)  time_menu ;;
+      "Hardware"*) open_terminal -e gvc-config --live hardware; return 0 ;;
+      "Sistema"*)  open_terminal -e gvc-config --live os; return 0 ;;
+      "Áudio"*)    audio_menu ;;
+      "Rede"*)     network_menu; return 0 ;;
+      "Dock"*)     exec gvc-dock menu ;;
+      "Energia"*)  exec gvc-power ;;
+      *) return 0 ;;
+    esac
+  done
+}
+
+usage() {
+  sed -n '3,10p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+valid_section() { case " $SECTIONS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+
+case "${1:-}" in
+  "")
+    if [ -t 1 ]; then
+      for s in $SECTIONS; do echo "[$s]"; "section_$s"; echo; done
+    else
+      main_menu
+    fi ;;
+  --menu) if [ "${2:-}" = "time" ]; then time_menu; else main_menu; fi ;;
+  --live) valid_section "${2:-}" || { usage; exit 1; }; live_view "$2" ;;
+  -h|--help) usage ;;
+  *) if valid_section "$1"; then "section_$1"; else usage; exit 1; fi ;;
+esac

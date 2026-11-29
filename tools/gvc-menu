@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Menu Iniciar do GVC OS: abre o lançador de apps; se já estiver aberto, fecha.
+set -euo pipefail
+if pkill -x wofi 2>/dev/null; then exit 0; fi
+exec wofi --show drun

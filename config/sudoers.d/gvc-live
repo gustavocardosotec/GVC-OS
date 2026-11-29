@@ -1,0 +1,2 @@
+# GVC OS - sessão live: o usuário gvc pode ajustar hora e energia sem senha.
+gvc ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff, /usr/bin/systemctl reboot, /usr/bin/systemctl suspend, /usr/bin/systemctl restart systemd-timesyncd, /usr/bin/timedatectl set-timezone *, /usr/bin/timedatectl set-ntp *, /usr/bin/timedatectl set-time *

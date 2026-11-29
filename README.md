@@ -73,12 +73,25 @@ O script usa 2 GB de RAM e 2 vCPUs, com aceleração KVM quando disponível.
 
 ## Sessão live
 
-A imagem inicia em modo live com login automático no usuário `gvc` (senha `gvc`). Atalhos do compositor:
+A imagem inicia em modo live com login automático no usuário `gvc` (senha `gvc`).
+
+### Interface
+
+- **Barra inferior (estilo Windows 11):** Menu Iniciar com a logo do GVC OS e apps fixados centralizados, janelas abertas, bandeja, rede, volume, bateria (quando existir), CPU, RAM, hora e data (sincronizadas automaticamente) e botão de energia. A tecla `Super` abre o Menu Iniciar, que lista todos os aplicativos.
+- **Apps fixados:** escolha os seus com `gvc-dock add` / `gvc-dock remove` (ou em GVC Configurações > Dock).
+- **GVC COMANDS:** o terminal do GVC OS.
+- **GVC Configurações (`gvc-config`):** hardware, sistema, data, hora e fusos horários lidos ao vivo da máquina em uso; atalhos para áudio, rede e energia.
+- **Aplicativos incluídos:** gerenciador de arquivos (PCManFM), editor de texto (Mousepad), visualizador de imagens (imv), controle de volume (pavucontrol), captura de tela (grim + slurp), suporte a Flatpak e AppImage.
+
+### Atalhos
 
 | Atalho | Ação |
 |---|---|
-| `Super + Enter` | Terminal (foot) |
-| `Super + D` | Lançador (wofi) |
+| `Super` ou `Super + Espaço` | Menu Iniciar |
+| `Super + Enter` | GVC COMANDS |
+| `Super + E` | Gerenciador de arquivos |
+| `Super + I` | GVC Configurações |
+| `PrintScreen` / `Shift + PrintScreen` | Captura da tela / de uma área |
 | `Super + Q` | Fechar janela |
 | `Super + F` | Maximizar |
 

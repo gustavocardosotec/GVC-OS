@@ -1,0 +1,190 @@
+#!/usr/bin/env bash
+# =============================================================================
+# gvc-dock - barra inferior do GVC OS (estilo Windows 11)
+# Menu Iniciar (logo) + apps fixados centralizados + janelas abertas, e à direita
+# bandeja, rede, volume, bateria (se existir), CPU/RAM, relógio e energia.
+#
+#   gvc-dock start      gera a configuração da Waybar e inicia a barra
+#   gvc-dock apply      regenera a configuração e reinicia a barra
+#   gvc-dock menu       menu gráfico: fixar / desafixar aplicativos
+#   gvc-dock add        escolhe um aplicativo (entre todos) para fixar
+#   gvc-dock remove     escolhe um aplicativo fixado para remover
+#   gvc-dock list       mostra os apps fixados
+#   gvc-dock reset      volta aos apps fixados padrão
+# Lista de fixados: ~/.config/gvc-os/pinned.list (um ID .desktop por linha)
+# =============================================================================
+set -euo pipefail
+
+CONF_DIR="$HOME/.config/gvc-os"
+PINNED="$CONF_DIR/pinned.list"
+BAR_CONF="$HOME/.config/waybar/config.jsonc"
+TEMPLATE="/usr/share/gvc-os/waybar/config.template.jsonc"
+ICON_DIR="/usr/share/gvc-os/icons"
+DEFAULT_PINNED=(gvc-comands pcmanfm gvc-config)
+APP_DIRS=(/usr/share/applications /usr/local/share/applications
+          /var/lib/flatpak/exports/share/applications
+          "$HOME/.local/share/flatpak/exports/share/applications"
+          "$HOME/.local/share/applications")
+ICON_BASES=(/usr/share/icons/hicolor /usr/share/icons/Adwaita /usr/share/pixmaps
+            /var/lib/flatpak/exports/share/icons "$HOME/.local/share/flatpak/exports/share/icons")
+
+wofi_pick() { wofi --dmenu --insensitive --prompt "$1" --width 520 --height 420 || true; }
+
+# Caminho do .desktop de um ID (o último diretório da lista tem prioridade)
+desktop_file() {
+  local id="$1" d found=""
+  for d in "${APP_DIRS[@]}"; do
+    if [ -r "$d/$id.desktop" ]; then found="$d/$id.desktop"; fi
+  done
+  [ -n "$found" ] || return 1
+  printf '%s' "$found"
+}
+
+desktop_field() { grep -m1 "^$2=" "$1" | cut -d= -f2- || true; }
+
+# Ícone: os do GVC OS primeiro; depois o Icon= do .desktop pesquisado nos temas
+resolve_icon() {
+  local id="$1" f="$2" icon base cands pick
+  case "$id" in
+    gvc-comands) printf '%s' "$ICON_DIR/terminal.png"; return ;;
+    gvc-config)  printf '%s' "$ICON_DIR/settings.png"; return ;;
+    pcmanfm)     printf '%s' "$ICON_DIR/files.png"; return ;;
+  esac
+  icon="$(desktop_field "$f" Icon)"
+  if [ -n "$icon" ] && [ -f "$icon" ]; then printf '%s' "$icon"; return; fi
+  if [ -n "$icon" ]; then
+    for base in "${ICON_BASES[@]}"; do
+      [ -d "$base" ] || continue
+      cands="$(find "$base" -type f \( -name "$icon.png" -o -name "$icon.svg" \) 2>/dev/null | grep -v symbolic || true)"
+      [ -n "$cands" ] || continue
+      pick="$(printf '%s\n' "$cands" | grep -E '/(48x48|64x64|scalable)/' | head -n1 || true)"
+      [ -n "$pick" ] || pick="$(printf '%s\n' "$cands" | head -n1)"
+      printf '%s' "$pick"; return
+    done
+  fi
+  printf '%s' "$ICON_DIR/apps.png"
+}
+
+ensure_pinned() {
+  mkdir -p "$CONF_DIR"
+  if [ ! -f "$PINNED" ]; then printf '%s\n' "${DEFAULT_PINNED[@]}" > "$PINNED"; fi
+}
+
+generate_config() {
+  ensure_pinned
+  mkdir -p "$(dirname "$BAR_CONF")"
+  [ -r "$TEMPLATE" ] || { echo "Template da Waybar não encontrado: $TEMPLATE" >&2; exit 1; }
+  local names="" defs="" i=0 id f icon line
+  while IFS= read -r id || [ -n "$id" ]; do
+    id="${id%%#*}"; id="${id//[[:space:]]/}"
+    [ -n "$id" ] || continue
+    f="$(desktop_file "$id")" || continue
+    icon="$(resolve_icon "$id" "$f")"
+    names+="\"image#pin$i\", "
+    defs+="  \"image#pin$i\": { \"path\": \"$icon\", \"size\": 26, \"on-click\": \"gio launch $f\" },"$'\n'
+    i=$((i + 1))
+  done < "$PINNED"
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      *__PIN_DEFS__*) printf '%s' "$defs" ;;
+      *) printf '%s\n' "${line//__PIN_NAMES__/$names}" ;;
+    esac
+  done < "$TEMPLATE" > "$BAR_CONF"
+}
+
+cmd_start() { generate_config; exec waybar; }
+cmd_apply() {
+  generate_config
+  pkill -x waybar 2>/dev/null || true
+  sleep 0.3
+  setsid waybar >/dev/null 2>&1 &
+}
+
+# Todos os aplicativos visíveis: "Nome<TAB>id"
+list_apps() {
+  local d f name
+  for d in "${APP_DIRS[@]}"; do
+    [ -d "$d" ] || continue
+    for f in "$d"/*.desktop; do
+      [ -e "$f" ] || continue
+      if grep -qiE '^(NoDisplay|Hidden)=true' "$f"; then continue; fi
+      grep -q '^Type=Application' "$f" || continue
+      name="$(grep -m1 '^Name=' "$f" | cut -d= -f2- || true)"
+      [ -n "$name" ] || continue
+      printf '%s\t%s\n' "$name" "$(basename "$f" .desktop)"
+    done
+  done | sort -f -u
+}
+
+pinned_ids() {
+  ensure_pinned
+  local id
+  while IFS= read -r id || [ -n "$id" ]; do
+    id="${id%%#*}"; id="${id//[[:space:]]/}"
+    if [ -n "$id" ]; then printf '%s\n' "$id"; fi
+  done < "$PINNED"
+}
+
+cmd_list() {
+  local id f
+  while IFS= read -r id; do
+    if f="$(desktop_file "$id")"; then printf '%-24s %s\n' "$id" "$(desktop_field "$f" Name)"
+    else printf '%-24s (não instalado)\n' "$id"; fi
+  done < <(pinned_ids)
+}
+
+cmd_add() {
+  local choice id
+  choice="$(list_apps | cut -f1 | wofi_pick 'Fixar na dock')"
+  [ -n "$choice" ] || return 0
+  id="$(list_apps | awk -F'\t' -v n="$choice" '$1 == n {print $2; exit}')"
+  [ -n "$id" ] || return 0
+  if pinned_ids | grep -qx "$id"; then return 0; fi
+  ensure_pinned
+  printf '%s\n' "$id" >> "$PINNED"
+  cmd_apply
+}
+
+cmd_remove() {
+  local id f label choice target
+  choice="$(while IFS= read -r id; do
+              if f="$(desktop_file "$id")"; then label="$(desktop_field "$f" Name)"; else label="$id"; fi
+              printf '%s\t%s\n' "$label" "$id"
+            done < <(pinned_ids) | cut -f1 | wofi_pick 'Desafixar da dock')"
+  [ -n "$choice" ] || return 0
+  target=""
+  while IFS= read -r id; do
+    if f="$(desktop_file "$id")"; then label="$(desktop_field "$f" Name)"; else label="$id"; fi
+    if [ "$label" = "$choice" ]; then target="$id"; break; fi
+  done < <(pinned_ids)
+  [ -n "$target" ] || return 0
+  pinned_ids | grep -vx "$target" > "$PINNED.tmp" || true
+  mv "$PINNED.tmp" "$PINNED"
+  cmd_apply
+}
+
+cmd_reset() {
+  printf '%s\n' "${DEFAULT_PINNED[@]}" > "$PINNED"
+  cmd_apply
+}
+
+cmd_menu() {
+  local c
+  c="$(printf '%s\n' "Fixar aplicativo na dock" "Desafixar aplicativo" "Restaurar padrão" "Voltar" | wofi_pick 'Dock')"
+  case "$c" in
+    "Fixar"*)     cmd_add ;;
+    "Desafixar"*) cmd_remove ;;
+    "Restaurar"*) cmd_reset ;;
+  esac
+}
+
+case "${1:-}" in
+  start)  cmd_start ;;
+  apply)  cmd_apply ;;
+  menu)   cmd_menu ;;
+  add)    cmd_add ;;
+  remove) cmd_remove ;;
+  list)   cmd_list ;;
+  reset)  cmd_reset ;;
+  *) sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac

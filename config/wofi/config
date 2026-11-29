@@ -1,7 +1,10 @@
-show=drun
 width=480
-height=320
+height=360
 prompt=GVC
-allow_images=false
+term=gvc-comands
+allow_images=true
+image_size=24
 hide_scroll=true
 no_actions=true
+insensitive=true
+matching=fuzzy

@@ -1,0 +1,38 @@
+{
+  "layer": "top",
+  "position": "bottom",
+  "height": 48,
+  "spacing": 2,
+  "modules-left": [],
+  "modules-center": ["image#start", __PIN_NAMES__ "wlr/taskbar"],
+  "modules-right": ["tray", "network", "pulseaudio", "battery", "cpu", "memory", "clock", "image#power"],
+
+  "image#start": { "path": "/usr/share/gvc-os/gvc-logo-start-48.png", "size": 30, "on-click": "gvc-menu" },
+__PIN_DEFS__
+  "image#power": { "path": "/usr/share/gvc-os/icons/power.png", "size": 22, "on-click": "gvc-power" },
+
+  "wlr/taskbar": {
+    "format": "{icon}",
+    "icon-size": 24,
+    "tooltip-format": "{title}",
+    "on-click": "activate",
+    "on-click-middle": "close"
+  },
+  "tray": { "icon-size": 18, "spacing": 8 },
+  "clock": {
+    "format": "{:%H:%M}\n{:%d/%m/%Y}",
+    "tooltip-format": "<tt>{calendar}</tt>",
+    "calendar": { "mode": "month", "format": { "today": "<span color='#FCB825'><b>{}</b></span>" } },
+    "on-click": "gvc-config --menu time"
+  },
+  "battery": { "format": "bat {capacity}%", "format-charging": "carga {capacity}%", "format-plugged": "ligado {capacity}%", "states": { "warning": 20, "critical": 10 } },
+  "network": {
+    "format-wifi": "wifi {signalStrength}%",
+    "format-ethernet": "eth",
+    "format-disconnected": "offline",
+    "on-click": "gvc-comands -e nmtui"
+  },
+  "pulseaudio": { "format": "vol {volume}%", "format-muted": "mudo", "on-click": "pavucontrol" },
+  "cpu":    { "format": "cpu {usage}%",      "on-click": "gvc-comands -e gvc-config --live hardware" },
+  "memory": { "format": "ram {percentage}%", "on-click": "gvc-comands -e gvc-config --live hardware" }
+}

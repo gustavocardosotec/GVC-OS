@@ -62,6 +62,7 @@ info=(
   "${Y}Kernel${R}    ${kernel}"
   "${Y}Uptime${R}    ${uptime_str}"
   "${Y}Shell${R}     ${shell_name}"
+  "${Y}Terminal${R}  GVC COMANDS"
   "${Y}WM${R}        ${wm}"
   "${Y}CPU${R}       ${cpu}"
   "${Y}Memória${R}   ${mem_used_mb} MiB / ${mem_total_mb} MiB"

@@ -103,11 +103,17 @@ export DEBIAN_FRONTEND=noninteractive LC_ALL=C
 echo "deb $DEBIAN_MIRROR $DEBIAN_SUITE main" > /etc/apt/sources.list
 apt-get update
 
+# Base do initramfs primeiro: zstd (initrd comprimido em zstd) e plymouth-label (texto/fonte)
+apt-get install -y --no-install-recommends zstd initramfs-tools plymouth plymouth-label
+echo 'COMPRESS=zstd' > /etc/initramfs-tools/conf.d/gvc-compress
+
 apt-get install -y --no-install-recommends \\
-  linux-image-amd64 initramfs-tools live-boot systemd-sysv dbus libpam-systemd \\
-  network-manager pipewire pipewire-pulse wireplumber \\
-  plymouth \\
-  labwc waybar foot wofi swaybg \\
+  linux-image-amd64 live-boot systemd-sysv dbus libpam-systemd systemd-timesyncd tzdata \\
+  network-manager pipewire pipewire-pulse wireplumber pavucontrol \\
+  labwc waybar foot wofi swaybg wlr-randr grim slurp wl-clipboard \\
+  pcmanfm gvfs udisks2 libglib2.0-bin mousepad imv \\
+  adwaita-icon-theme librsvg2-common shared-mime-info \\
+  flatpak libfuse2t64 \\
   mesa-vulkan-drivers libgl1-mesa-dri \\
   fonts-dejavu-core locales sudo ca-certificates curl nano less procps \\
   iproute2 iputils-ping pciutils usbutils kmod $EXTRA_PACKAGES
@@ -117,6 +123,13 @@ sed -i 's/^# *\\(pt_BR.UTF-8\\)/\\1/; s/^# *\\(en_US.UTF-8\\)/\\1/' /etc/locale.
 grep -q '^pt_BR.UTF-8' /etc/locale.gen || echo 'pt_BR.UTF-8 UTF-8' >> /etc/locale.gen
 locale-gen
 echo 'LANG=pt_BR.UTF-8' > /etc/default/locale
+
+# Hora sincronizada automaticamente (NTP) quando houver rede
+systemctl enable systemd-timesyncd || true
+
+# Fuso horário padrão (America/Sao_Paulo); pode ser trocado em gvc-config
+ln -sf /usr/share/zoneinfo/America/Sao_Paulo /etc/localtime
+echo 'America/Sao_Paulo' > /etc/timezone
 
 # Usuário live (sem senha de root)
 useradd -m -s /bin/bash -G sudo,audio,video,netdev,input $GVC_LIVE_USER || true
@@ -171,31 +184,46 @@ OSR
 
   printf 'GVC OS \\n \\l\n\n' > "$CHROOT_DIR/etc/issue"
   printf 'GVC OS\n' > "$CHROOT_DIR/etc/issue.net"
-  printf '\nGVC OS - leve, rápido, minimalista.\nDigite gvc-fetch para ver informações do sistema.\n\n' > "$CHROOT_DIR/etc/motd"
+  printf '\nGVC OS - leve, rápido, minimalista.\nTerminal: GVC COMANDS. Digite gvc-fetch ou gvc-config para ver o sistema.\n\n' > "$CHROOT_DIR/etc/motd"
 }
 
 # --- Etapa 4: arquivos de config e ferramentas --------------------------------
 stage_files() {
-  log "Copiando config/ e tools/"
-  local skel="$CHROOT_DIR/etc/skel" home="$CHROOT_DIR/home/$GVC_LIVE_USER"
+  log "Copiando config/, tools/ e assets/"
+  local skel="$CHROOT_DIR/etc/skel" home="$CHROOT_DIR/home/$GVC_LIVE_USER" t
 
   install -d "$skel/.config"/{labwc,waybar,foot,wofi}
   cp "$ROOT_DIR"/config/labwc/*  "$skel/.config/labwc/"
-  cp "$ROOT_DIR"/config/waybar/* "$skel/.config/waybar/"
+  cp "$ROOT_DIR/config/waybar/style.css" "$skel/.config/waybar/"
+  install -d "$CHROOT_DIR/usr/share/gvc-os/waybar"
+  cp "$ROOT_DIR/config/waybar/config.template.jsonc" "$CHROOT_DIR/usr/share/gvc-os/waybar/"
   cp "$ROOT_DIR"/config/foot/*   "$skel/.config/foot/"
   cp "$ROOT_DIR"/config/wofi/*   "$skel/.config/wofi/"
-  cp "$ROOT_DIR/config/skel/.profile" "$ROOT_DIR/config/skel/.bashrc" "$skel/"
+  cp -a "$ROOT_DIR/config/skel/." "$skel/"
 
   # O usuário live já foi criado: replica o skel nele
   cp -a "$skel/." "$home/"
   chroot "$CHROOT_DIR" chown -R "$GVC_LIVE_USER:$GVC_LIVE_USER" "/home/$GVC_LIVE_USER"
 
-  install -d "$CHROOT_DIR/usr/share/backgrounds/gvc-os"
+  # Wallpaper, logos (inclui o ícone do Menu Iniciar) e ícones da dock
+  install -d "$CHROOT_DIR/usr/share/backgrounds/gvc-os" "$CHROOT_DIR/usr/share/gvc-os/icons"
   cp "$ROOT_DIR/assets/wallpaper/wallpaper.png" "$CHROOT_DIR/usr/share/backgrounds/gvc-os/wallpaper.png"
-  install -d "$CHROOT_DIR/usr/share/gvc-os"
   cp "$ROOT_DIR"/assets/logo/gvc-logo-*.png "$CHROOT_DIR/usr/share/gvc-os/"
+  cp "$ROOT_DIR"/assets/icons/*.png "$CHROOT_DIR/usr/share/gvc-os/icons/"
 
-  install -m 755 "$ROOT_DIR/tools/gvc-fetch" "$CHROOT_DIR/usr/local/bin/gvc-fetch"
+  # Entradas .desktop (aparecem no wofi --show drun)
+  install -d "$CHROOT_DIR/usr/share/applications"
+  cp "$ROOT_DIR"/config/applications/*.desktop "$CHROOT_DIR/usr/share/applications/"
+
+  # Ferramentas próprias em /usr/local/bin
+  for t in "$ROOT_DIR"/tools/*; do
+    install -m 755 "$t" "$CHROOT_DIR/usr/local/bin/$(basename "$t")"
+  done
+
+  # Permissões da sessão live (hora e energia sem senha)
+  install -d -m 755 "$CHROOT_DIR/etc/sudoers.d"
+  install -m 440 "$ROOT_DIR/config/sudoers.d/gvc-live" "$CHROOT_DIR/etc/sudoers.d/gvc-live"
+  chroot "$CHROOT_DIR" visudo -cf /etc/sudoers.d/gvc-live
 }
 
 # --- Etapa 5: SquashFS e ISO ---------------------------------------------------

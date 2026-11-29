@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Personalizar dock
+Comment=Fixar ou desafixar aplicativos na barra inferior
+Exec=gvc-dock menu
+Icon=preferences-desktop
+Terminal=false
+Categories=Settings;System;

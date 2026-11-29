@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Menu de energia do GVC OS (desligar, reiniciar, suspender, sair).
+set -euo pipefail
+choice="$(printf '%s\n' "Desligar" "Reiniciar" "Suspender" "Sair da sessão" "Cancelar" \
+  | wofi --dmenu --insensitive --prompt 'Energia' --width 360 --height 260 || true)"
+case "$choice" in
+  "Desligar")       exec sudo -n /usr/bin/systemctl poweroff ;;
+  "Reiniciar")      exec sudo -n /usr/bin/systemctl reboot ;;
+  "Suspender")      exec sudo -n /usr/bin/systemctl suspend ;;
+  "Sair da sessão") exec labwc --exit ;;
+  *)                exit 0 ;;
+esac

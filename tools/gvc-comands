@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# GVC COMANDS - terminal padrão do GVC OS (usa o foot por baixo).
+# Todo atalho, .desktop e script do sistema deve chamar este comando.
+set -euo pipefail
+exec foot "$@"
