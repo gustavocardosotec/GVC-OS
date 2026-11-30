@@ -29,21 +29,22 @@ LOCK_HANDLE = None
 MENU_INSTANCE = None
 
 CSS = """
-window, .background {{ background-color: {bg}; color: {text}; border: 1px solid {line}; }}
-.title {{ color: {text}; font-size: 20pt; font-weight: 700; }}
+window.gvc-menu-window, .gvc-menu-shell {{ background-color: {bg}; color: {text}; border: 1px solid {line}; border-radius: 24px; }}
+.title {{ color: {text}; font-size: 22pt; font-weight: 700; }}
 .subtitle, .muted {{ color: {muted}; }}
+.section-title {{ color: {muted}; font-size: 9pt; font-weight: 700; letter-spacing: 1px; padding: 2px 8px; }}
 button {{ background-image: none; box-shadow: none; text-shadow: none; }}
-button.gvc-flat {{ background-color: {elev}; color: {text}; border: 1px solid {line}; border-radius: 12px; padding: 5px 12px; }}
+button.gvc-flat {{ background-color: {elev}; color: {text}; border: 1px solid {line}; border-radius: 13px; padding: 7px 14px; }}
 button.gvc-flat:hover {{ border-color: {accent}; }}
 entry {{ background-image: none; background-color: {elev}; color: {text}; border: 1px solid {line};
-  border-radius: 14px; padding: 8px 12px; min-height: 30px; box-shadow: none; }}
+  border-radius: 16px; padding: 9px 14px; min-height: 38px; box-shadow: none; font-size: 12pt; }}
 entry:focus {{ border-color: {accent}; }}
 button.app-tile {{ background-image: none; background-color: transparent; color: {text}; border: 1px solid transparent;
-  border-radius: 16px; padding: 10px 6px; box-shadow: none; }}
+  border-radius: 18px; padding: 11px 8px; box-shadow: none; }}
 button.app-tile label {{ color: {text}; }}
 button.app-tile:hover, button.app-tile:focus {{ background-color: {hover}; border-color: {line}; }}
 button.app-tile:active {{ background-color: {active}; }}
-scrolledwindow, viewport, flowbox, flowboxchild {{ background-color: transparent; border: none; }}
+scrolledwindow, viewport, box, flowbox, flowboxchild {{ background-color: transparent; border: none; }}
 flowboxchild:focus {{ outline: none; }}
 """
 PALETTES = {
@@ -86,16 +87,16 @@ class AppButton(Gtk.Button):
         self.set_tooltip_text(description or name)
         self.set_relief(Gtk.ReliefStyle.NONE)
         self.get_style_context().add_class("app-tile")
-        self.set_size_request(120, 104)
+        self.set_size_request(132, 116)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         icon = app_info.get_icon()
         image = Gtk.Image.new_from_gicon(icon, Gtk.IconSize.DIALOG) if icon else \
             Gtk.Image.new_from_icon_name("application-x-executable", Gtk.IconSize.DIALOG)
-        image.set_pixel_size(48)
+        image.set_pixel_size(54)
         label = Gtk.Label(label=name)
         label.set_line_wrap(True)
         label.set_lines(2)
-        label.set_max_width_chars(14)
+        label.set_max_width_chars(16)
         label.set_ellipsize(3)  # Pango.EllipsizeMode.END
         label.set_justify(Gtk.Justification.CENTER)
         box.pack_start(image, False, False, 0)
@@ -108,13 +109,15 @@ class Launcher(Gtk.Window):
         super().__init__(title="GVC Menu")
         global MENU_INSTANCE
         MENU_INSTANCE = self
-        self.set_default_size(700, 560)
-        self.set_resizable(False)
+        self.set_default_size(900, 700)
+        self.set_size_request(680, 520)
+        self.set_resizable(True)
         self.set_decorated(False)
         self.set_keep_above(True)
         self.set_skip_taskbar_hint(True)
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_type_hint(Gdk.WindowTypeHint.DIALOG)
+        self.get_style_context().add_class("gvc-menu-window")
         self.connect("key-press-event", self.on_key)
         self.connect("destroy", lambda *_: Gtk.main_quit())
         self.theme = read_theme()
@@ -127,8 +130,9 @@ class Launcher(Gtk.Window):
             except GLib.Error:
                 pass
 
-        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        root.set_border_width(20)
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        root.set_border_width(24)
+        root.get_style_context().add_class("gvc-menu-shell")
         self.add(root)
 
         header = Gtk.Box(spacing=12)
@@ -140,9 +144,9 @@ class Launcher(Gtk.Window):
             except GLib.Error:
                 pass
         titles = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
-        title = Gtk.Label(label="GVC Menu", xalign=0)
+        title = Gtk.Label(label="Aplicativos", xalign=0)
         title.get_style_context().add_class("title")
-        subtitle = Gtk.Label(label="Seus aplicativos, em um só lugar.", xalign=0)
+        subtitle = Gtk.Label(label="GVC OS · encontre e abra o que precisa.", xalign=0)
         subtitle.get_style_context().add_class("subtitle")
         titles.pack_start(title, False, False, 0)
         titles.pack_start(subtitle, False, False, 0)
@@ -155,20 +159,18 @@ class Launcher(Gtk.Window):
         root.pack_start(header, False, False, 0)
 
         self.search = Gtk.SearchEntry()
-        self.search.set_placeholder_text("Buscar aplicativos")
+        self.search.set_placeholder_text("Buscar aplicativos…")
         self.search.connect("search-changed", self.on_search)
         root.pack_start(self.search, False, False, 0)
 
-        self.flow = Gtk.FlowBox()
-        self.flow.set_selection_mode(Gtk.SelectionMode.NONE)
-        self.flow.set_homogeneous(True)
-        self.flow.set_valign(Gtk.Align.START)
-        self.flow.set_min_children_per_line(4)
-        self.flow.set_max_children_per_line(5)
-        self.flow.set_row_spacing(4)
-        self.flow.set_column_spacing(4)
-        self.flow.set_filter_func(self.filter_app, None)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.gvc_section, self.gvc_flow = self.make_section("APLICATIVOS GVC")
+        self.other_section, self.other_flow = self.make_section("OUTROS APLICATIVOS")
+        content.pack_start(self.gvc_section, False, False, 0)
+        content.pack_start(self.other_section, False, False, 0)
         self.buttons = []
+        self.gvc_buttons = []
+        self.other_buttons = []
         apps = [a for a in Gio.AppInfo.get_all()
                 if a.should_show() and (a.get_id() or "").casefold() != "gvc-menu.desktop"]
         for app in sorted(apps, key=app_key):
@@ -176,24 +178,48 @@ class Launcher(Gtk.Window):
             button.connect("clicked", self.launch_app, app)
             button.connect("button-press-event", self.on_app_pointer, app)
             self.buttons.append(button)
-            self.flow.add(button)
+            identity = os.path.basename(app.get_id() or "").casefold()
+            if identity.startswith("gvc-"):
+                self.gvc_buttons.append(button)
+                self.gvc_flow.add(button)
+            else:
+                self.other_buttons.append(button)
+                self.other_flow.add(button)
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scroll.set_shadow_type(Gtk.ShadowType.NONE)
-        scroll.add(self.flow)
+        scroll.add(content)
         root.pack_start(scroll, True, True, 0)
 
         self.empty = Gtk.Label(label="Nenhum aplicativo encontrado", xalign=0)
         self.empty.get_style_context().add_class("muted")
         root.pack_start(self.empty, False, False, 0)
-        footer = Gtk.Label(label="Clique uma vez para abrir  ·  Botão direito: fixar na dock  ·  Esc fecha", xalign=0)
+        footer = Gtk.Label(label="Clique para abrir · botão direito para fixar na dock · Esc fecha", xalign=0)
         footer.get_style_context().add_class("muted")
         root.pack_start(footer, False, False, 0)
         self.show_all()
         self.empty.hide()
+        self.update_sections()
         self.search.grab_focus()
         self.armed = False
         GLib.timeout_add(400, self.arm_focus_out)
+
+    def make_section(self, title):
+        section = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        heading = Gtk.Label(label=title, xalign=0)
+        heading.get_style_context().add_class("section-title")
+        section.pack_start(heading, False, False, 0)
+        flow = Gtk.FlowBox()
+        flow.set_selection_mode(Gtk.SelectionMode.NONE)
+        flow.set_homogeneous(True)
+        flow.set_valign(Gtk.Align.START)
+        flow.set_min_children_per_line(3)
+        flow.set_max_children_per_line(6)
+        flow.set_row_spacing(6)
+        flow.set_column_spacing(6)
+        flow.set_filter_func(self.filter_app, None)
+        section.pack_start(flow, False, False, 0)
+        return section, flow
 
     # Fecha ao perder o foco (clicar fora), mas só depois de a janela ganhar o foco uma vez.
     def arm_focus_out(self):
@@ -234,8 +260,17 @@ class Launcher(Gtk.Window):
         return not query or query in child.get_child().search_text
 
     def on_search(self, _entry):
-        self.flow.invalidate_filter()
+        self.gvc_flow.invalidate_filter()
+        self.other_flow.invalidate_filter()
         self.empty.set_visible(not self.visible_buttons())
+        self.update_sections()
+
+    def update_sections(self):
+        visible = set(self.visible_buttons())
+        gvc_visible = any(button in visible for button in self.gvc_buttons)
+        other_visible = any(button in visible for button in self.other_buttons)
+        self.gvc_section.set_visible(gvc_visible)
+        self.other_section.set_visible(other_visible)
 
     def error(self, text):
         self.menu_open = True

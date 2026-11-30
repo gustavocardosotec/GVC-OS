@@ -18,14 +18,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # id, nome, descrição, ícone, tipo no "Novo arquivo", formatos [(rótulo, extensão)]
 APPS = [
     ("docs", "GVC DOCS", "Editor de texto rico: fontes, alinhamento, imagens, PDF limpo.", "GVC_Docs.png", "Documento",
-     [("GVC DOCS (.gvcdoc)", "gvcdoc"), ("Word (.docx)", "docx"), ("HTML (.html)", "html"), ("Texto (.txt)", "txt")]),
+     [("Word (.docx) — padrão", "docx"), ("Documento GVC (.gvcdoc)", "gvcdoc"),
+      ("HTML (.html)", "html"), ("Texto (.txt)", "txt")]),
     ("sheets", "GVC SHEETS", "Planilha com fórmulas, bordas e .xlsx / .csv.", "GVC_Sheets.png", "Planilha",
-     [("Excel (.xlsx)", "xlsx"), ("CSV (.csv)", "csv")]),
+     [("Excel (.xlsx) — padrão", "xlsx"), ("CSV (.csv)", "csv")]),
     ("slides", "GVC SLIDES", "Slides, modo apresentação, PPTX e PDF.", "GVC_Slides.png", "Apresentação",
-     [("GVC SLIDES (.gvcslides)", "gvcslides"), ("PowerPoint (.pptx)", "pptx")]),
-    ("pdf", "GVC PDF", "Leitor de PDF rápido: zoom, rotação e busca.", "GVC_PDF.png", None, []),
+     [("PowerPoint (.pptx) — padrão", "pptx"), ("Apresentação GVC (.gvcslides)", "gvcslides")]),
+    ("pdf", "GVC PDF", "Leitor de PDF rápido: zoom, rotação e busca.", "GVC_PDF.png", "PDF",
+     [("Documento PDF (.pdf)", "pdf")]),
     ("notes", "GVC NOTES", "Bloco de notas para .txt, .md, .py, .sh, .json e configs.", "GVC_Notes.png", "Notas",
-     [("Texto (.txt)", "txt"), ("Markdown (.md)", "md"), ("Python (.py)", "py"), ("Shell (.sh)", "sh"), ("JSON (.json)", "json")]),
+     [("Texto (.txt) — padrão", "txt"), ("Markdown (.md)", "md"), ("Python (.py)", "py"),
+      ("Shell (.sh)", "sh"), ("JSON (.json)", "json")]),
     ("songs", "GVC Songs", "Player leve para organizar e ouvir sua música.", "GVC_Songs.png", None, []),
 ]
 NEW_TYPES = [a for a in APPS if a[4]]
@@ -55,6 +58,14 @@ def create_empty(path, ext):
         else:
             with open(path, "w", encoding="utf-8") as f:
                 f.write(gvc_slides.slides_to_json(slides))
+    elif ext == "pdf":
+        import cairo
+        surface = cairo.PDFSurface(path, 595.0, 842.0)
+        context = cairo.Context(surface)
+        context.set_source_rgb(1, 1, 1)
+        context.paint()
+        context.show_page()
+        surface.finish()
     else:
         text = {"sh": "#!/usr/bin/env bash\n", "json": "{}\n"}.get(ext, "")
         with open(path, "w", encoding="utf-8") as f:
@@ -219,7 +230,7 @@ class Hub(Gtk.Window):
 
     # ------------------------------------------------------------------ novo arquivo
     def new_file_dialog(self, app_id=None):
-        d = Gtk.Dialog(title="Novo arquivo", transient_for=self, modal=True)
+        d = Gtk.Dialog(title="Criar arquivo GVC", transient_for=self, modal=True)
         d.add_buttons("Cancelar", Gtk.ResponseType.CANCEL, "Criar e abrir", Gtk.ResponseType.OK)
         box = d.get_content_area()
         box.set_spacing(8)
@@ -230,6 +241,7 @@ class Hub(Gtk.Window):
         for a in NEW_TYPES:
             type_cb.append(a[0], a[4])
         name_e = Gtk.Entry(text="Novo arquivo", activates_default=True)
+        name_e.set_placeholder_text("Nome do arquivo, sem extensão")
         docs = next((p for p in (os.path.expanduser("~/Documentos"), os.path.expanduser("~/Documents")) if os.path.isdir(p)), "")
         folder = Gtk.FileChooserButton(title="Pasta", action=Gtk.FileChooserAction.SELECT_FOLDER)
         folder.set_current_folder(docs if os.path.isdir(docs) else os.path.expanduser("~"))
@@ -240,10 +252,12 @@ class Hub(Gtk.Window):
             for lab, ext in app[5]:
                 fmt_cb.append(ext, lab)
             fmt_cb.set_active(0)
-            name_e.set_text({"docs": "Novo documento", "sheets": "Nova planilha", "slides": "Nova apresentação", "notes": "Nova nota"}[app[0]])
+            name_e.set_text({"docs": "Novo documento", "sheets": "Nova planilha", "slides": "Nova apresentação",
+                             "pdf": "Novo PDF", "notes": "Nova nota"}.get(app[0], "Novo arquivo"))
 
         type_cb.connect("changed", fill)
-        for r, (lab, w) in enumerate((("Tipo:", type_cb), ("Formato:", fmt_cb), ("Nome:", name_e), ("Pasta:", folder))):
+        for r, (lab, w) in enumerate((("Aplicativo:", type_cb), ("Formato:", fmt_cb),
+                                      ("Nome, sem extensão:", name_e), ("Pasta:", folder))):
             grid.attach(Gtk.Label(label=lab, xalign=1), 0, r, 1, 1)
             w.set_hexpand(True)
             grid.attach(w, 1, r, 1, 1)
@@ -259,6 +273,8 @@ class Hub(Gtk.Window):
             ext = fmt_cb.get_active_id()
             folder_path = folder.get_filename() or os.path.expanduser("~")
             name = "".join(ch for ch in name_e.get_text().strip() if ch not in '/\\').strip() or "Novo arquivo"
+            if name.casefold().endswith("." + ext.casefold()):
+                name = name[:-(len(ext) + 1)]
             path = unique_path(folder_path, name, ext)
             d.destroy()
             try:

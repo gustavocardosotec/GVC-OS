@@ -25,9 +25,9 @@ OBJ = "￼"
 ALIGN_PANGO = {"left": Gtk.Justification.LEFT, "center": Gtk.Justification.CENTER,
                "right": Gtk.Justification.RIGHT, "fill": Gtk.Justification.FILL}
 DEF_FMT = {"b": False, "i": False, "u": False, "fam": None, "size": None, "fg": None}
-OPEN_FORMATS = [("Documentos GVC DOCS", ["*.gvcdoc"]), ("HTML", ["*.html", "*.htm"]),
-                ("Word", ["*.docx"]), ("Texto", ["*.txt"])]
-SAVE_FORMATS = [("Documento GVC DOCS", "gvcdoc"), ("Word", "docx"), ("PDF (limpo)", "pdf"),
+OPEN_FORMATS = [("Word (.docx)", ["*.docx"]), ("Documentos GVC DOCS", ["*.gvcdoc"]),
+                ("HTML", ["*.html", "*.htm"]), ("Texto", ["*.txt"])]
+SAVE_FORMATS = [("Word (.docx) — padrão", "docx"), ("Documento GVC (.gvcdoc)", "gvcdoc"), ("PDF (limpo)", "pdf"),
                 ("HTML", "html"), ("Texto simples", "txt")]
 
 
@@ -289,11 +289,12 @@ class DocsWindow(C.DocWindow):
         self.buf = Gtk.TextBuffer()
         self.view = Gtk.TextView(buffer=self.buf)
         self.view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
-        self.view.set_left_margin(40)
-        self.view.set_right_margin(40)
-        self.view.set_top_margin(30)
-        self.view.set_bottom_margin(30)
+        self.view.set_left_margin(76)
+        self.view.set_right_margin(76)
+        self.view.set_top_margin(78)
+        self.view.set_bottom_margin(72)
         self.view.set_pixels_below_lines(3)
+        self.view.get_style_context().add_class("gvc-paper")
         self.apply_default_font()
 
         # menu
@@ -341,12 +342,26 @@ class DocsWindow(C.DocWindow):
         up_btn = C.button("AA", tooltip="MAIÚSCULA (Ctrl+Shift+U)", handler=lambda w: self.change_case("upper"))
         lo_btn = C.button("aa", tooltip="minúscula (Ctrl+Shift+L)", handler=lambda w: self.change_case("lower"))
         img_btn = C.button("Imagem", icon="insert-image-symbolic", tooltip="Inserir imagem local", handler=lambda w: self.insert_image())
-        paper = C.button("Papel claro", tooltip="Alternar papel escuro/claro (só visual)", toggle=True, handler=self.on_paper)
+        paper = C.button("Papel escuro", tooltip="Alternar papel branco/escuro (só visual)",
+                         toggle=True, handler=self.on_paper)
+        self.paper_button = paper
         toolbar = C.toolbar_row(self.font_combo, self.size_spin, "|", self.tb["b"], self.tb["i"], self.tb["u"], self.color_btn, "|",
                                 *aligns, "|", up_btn, lo_btn, case_btn, "|", img_btn, paper)
 
         sw = Gtk.ScrolledWindow()
-        sw.add(self.view)
+        sw.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        workspace = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        workspace.set_halign(Gtk.Align.CENTER)
+        workspace.set_border_width(28)
+        workspace.get_style_context().add_class("gvc-docs-workspace")
+        self.page = Gtk.Frame()
+        self.page.set_shadow_type(Gtk.ShadowType.NONE)
+        self.page.set_size_request(794, 1123)
+        self.page.get_style_context().add_class("gvc-paper-page")
+        self.page.add(self.view)
+        paper.set_active(True)
+        workspace.pack_start(self.page, False, False, 0)
+        sw.add(workspace)
         self.status = C.status_label()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         for w, exp in ((bar, False), (toolbar, False), (sw, True), (self.status, False)):
@@ -562,7 +577,14 @@ class DocsWindow(C.DocWindow):
 
     def on_paper(self, w):
         ctx = self.view.get_style_context()
-        (ctx.add_class if w.get_active() else ctx.remove_class)("gvc-paper")
+        if w.get_active():
+            ctx.add_class("gvc-paper")
+            self.page.get_style_context().remove_class("gvc-paper-page-dark")
+            w.set_label("Papel escuro")
+        else:
+            ctx.remove_class("gvc-paper")
+            self.page.get_style_context().add_class("gvc-paper-page-dark")
+            w.set_label("Papel branco")
 
     def on_mark_set(self, buf, it, mark):
         if mark.get_name() == "insert":
@@ -797,7 +819,7 @@ class DocsWindow(C.DocWindow):
 
     def action_save_as(self):
         name = os.path.splitext(self.display_name())[0]
-        path, ext = C.ask_save(self, "Salvar como", name + ".gvcdoc", SAVE_FORMATS, self.start_dir())
+        path, ext = C.ask_save(self, "Salvar como", name + ".docx", SAVE_FORMATS, self.start_dir())
         if not path:
             return
         try:

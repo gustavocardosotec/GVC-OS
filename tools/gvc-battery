@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Waybar indicator: actual percentage on notebooks, 100% on desktops.
+set -euo pipefail
+
+sum=0
+count=0
+charging=0
+POWER_SUPPLY_DIR="${GVC_POWER_SUPPLY_DIR:-/sys/class/power_supply}"
+for supply in "$POWER_SUPPLY_DIR"/*; do
+  [ -r "$supply/type" ] || continue
+  [ "$(cat "$supply/type")" = "Battery" ] || continue
+  [ -r "$supply/capacity" ] || continue
+  capacity="$(cat "$supply/capacity")"
+  [[ "$capacity" =~ ^[0-9]+$ ]] || continue
+  (( capacity > 100 )) && capacity=100
+  sum=$((sum + capacity))
+  count=$((count + 1))
+  if [ -r "$supply/status" ] && [ "$(cat "$supply/status")" = "Charging" ]; then
+    charging=1
+  fi
+done
+
+if [ "$count" -eq 0 ]; then
+  printf '{"text":"100%%","tooltip":"Computador sem bateria · indicador fixo em 100%%","class":"desktop","percentage":100}\n'
+  exit 0
+fi
+
+percent=$((sum / count))
+if [ "$charging" -eq 1 ]; then state="carregando"; color="charging"; else state="na bateria"; color="battery"; fi
+printf '{"text":"%s%%","tooltip":"Bateria %s%% · %s","class":"%s","percentage":%s}\n' \
+  "$percent" "$percent" "$state" "$color" "$percent"

@@ -28,7 +28,7 @@ if [ "$THEME" = dark ]; then DARK=1; else DARK=0; fi
 cat > "$HOME/.config/gtk-3.0/settings.ini" <<GTK
 [Settings]
 gtk-application-prefer-dark-theme=$DARK
-gtk-icon-theme-name=Adwaita
+gtk-icon-theme-name=GVC
 gtk-font-name=DejaVu Sans 10
 GTK
 if command -v gvc-dock >/dev/null 2>&1; then gvc-dock apply >/dev/null 2>&1 || true; fi

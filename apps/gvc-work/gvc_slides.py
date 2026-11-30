@@ -27,7 +27,7 @@ BG = {"dark": (0x0A / 255, 0x0A / 255, 0x0A / 255), "light": (1, 1, 1)}
 AUTO_TEXT = {"dark": "#FFFFFF", "light": "#111111"}
 ALIGN = {"left": Pango.Alignment.LEFT, "center": Pango.Alignment.CENTER, "right": Pango.Alignment.RIGHT}
 OPEN_FORMATS = [("Apresentações GVC SLIDES", ["*.gvcslides"]), ("PowerPoint", ["*.pptx"])]
-SAVE_FORMATS = [("Apresentação GVC SLIDES", "gvcslides"), ("PowerPoint", "pptx"), ("PDF", "pdf")]
+SAVE_FORMATS = [("PowerPoint (.pptx) — padrão", "pptx"), ("Apresentação GVC (.gvcslides)", "gvcslides"), ("PDF", "pdf")]
 IMG_FORMATS = [("Imagens", ["*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp", "*.webp"])]
 
 _PIX = {}
@@ -791,7 +791,7 @@ class SlidesWindow(C.DocWindow):
 
     def action_save_as(self):
         name = os.path.splitext(self.display_name())[0]
-        path, ext = C.ask_save(self, "Salvar como", name + ".gvcslides", SAVE_FORMATS, self.start_dir())
+        path, ext = C.ask_save(self, "Salvar como", name + ".pptx", SAVE_FORMATS, self.start_dir())
         if not path:
             return
         try:

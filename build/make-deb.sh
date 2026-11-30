@@ -2,13 +2,13 @@
 # =============================================================================
 # Gera out/gvc-work_<versão>_all.deb: pacote Debian do GVC WORK (payload + instalador).
 # Autor e direitos autorais: Gustavo Vicente Cardoso (GVC Dev) - https://www.instagram.com/gvc.dev/
-# Uso: ./build/make-deb.sh        Instalar: sudo apt install ./out/gvc-work_0.1.0_all.deb
+# Uso: ./build/make-deb.sh        Instalar: sudo apt install ./out/gvc-work_0.2.0_all.deb
 # O pacote guarda o payload em /usr/share/gvc-work/payload; o postinst roda o gvc-work-setup (instala apps,
 # ícones, .desktop e associações) e o prerm remove tudo.
 # =============================================================================
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${GVC_WORK_VERSION:-0.1.0}"
+VERSION="${GVC_WORK_VERSION:-0.2.0}"
 OUT="$ROOT/out"
 PKG="$(mktemp -d)"
 trap 'rm -rf "$PKG"' EXIT
@@ -18,12 +18,13 @@ if [ ! -f "$ROOT/assets/work/hicolor/512x512/apps/gvc-work.png" ]; then
 fi
 
 PL="$PKG/usr/share/gvc-work/payload"
-install -d "$PL/apps" "$PL/assets" "$PL/config/applications" "$PL/tools" "$PKG/usr/share/gvc-os" "$PKG/DEBIAN"
+install -d "$PL/apps" "$PL/assets" "$PL/assets/icons/GVC" "$PL/config/applications" "$PL/tools" "$PKG/usr/share/gvc-os" "$PKG/DEBIAN"
 cp -a "$ROOT/apps/gvc-work" "$PL/apps/"
 cp -a "$ROOT/assets/work" "$PL/assets/"
+cp -a "$ROOT/assets/icons/GVC/." "$PL/assets/icons/GVC/"
 cp -a "$ROOT"/config/applications/gvc-{docs,sheets,slides,pdf,notes,songs,work}.desktop "$PL/config/applications/"
 cp -a "$ROOT/config/mime" "$PL/config/"
-cp -a "$ROOT"/tools/gvc-{docs,sheets,slides,pdf,notes,songs,work,work-setup} "$PL/tools/"
+cp -a "$ROOT"/tools/gvc-{docs,sheets,slides,pdf,notes,songs,work,work-setup,templates} "$PL/tools/"
 find "$PL" -name __pycache__ -type d -prune -exec rm -rf {} +
 # créditos: em /usr/share/gvc-work (o GVC OS mantém a sua cópia protegida em /usr/share/gvc-os)
 install -m 644 "$ROOT/config/gvc-os/CREDITS" "$PKG/usr/share/gvc-work/CREDITS"
@@ -37,7 +38,7 @@ Section: editors
 Priority: optional
 Architecture: all
 Installed-Size: $SIZE
-Depends: python3, python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, gir1.2-poppler-0.18, python3-openpyxl, fonts-liberation2, gir1.2-gstreamer-1.0, python3-gst-1.0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good
+Depends: python3, python3-gi, python3-gi-cairo, python3-cairo, gir1.2-gtk-3.0, gir1.2-poppler-0.18, python3-openpyxl, fonts-liberation2, gir1.2-gstreamer-1.0, python3-gst-1.0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good
 Maintainer: Gustavo Vicente Cardoso (GVC Dev)
 Homepage: https://www.instagram.com/gvc.dev/
 Description: GVC WORK - suite de produtividade leve (DOCS, SHEETS, SLIDES, PDF, NOTES, SONGS)

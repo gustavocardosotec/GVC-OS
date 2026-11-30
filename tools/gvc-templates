@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Prepara modelos padrão para o menu “Criar novo” do GVC Explorer.
+set -euo pipefail
+
+command -v python3 >/dev/null 2>&1 || exit 0
+TEMPLATE_DIR="${GVC_TEMPLATES_DIR:-$(xdg-user-dir TEMPLATES 2>/dev/null || true)}"
+if [ -z "$TEMPLATE_DIR" ] || [ "$TEMPLATE_DIR" = "$HOME" ]; then
+  TEMPLATE_DIR="$HOME/Templates"
+fi
+mkdir -p "$TEMPLATE_DIR"
+
+APP_DIR="/usr/lib/gvc-work"
+if [ ! -f "$APP_DIR/gvc_hub.py" ]; then
+  APP_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../apps/gvc-work" && pwd)"
+fi
+[ -f "$APP_DIR/gvc_hub.py" ] || exit 0
+
+exec python3 - "$APP_DIR" "$TEMPLATE_DIR" <<'PY'
+import os
+import sys
+import tempfile
+
+app_dir, template_dir = sys.argv[1:]
+sys.path.insert(0, app_dir)
+try:
+    import gvc_hub
+except Exception as exc:
+    print(f"GVC Templates: não foi possível carregar o GVC WORK: {exc}", file=sys.stderr)
+    raise SystemExit(0)
+
+templates = (
+    ("GVC DOCS.docx", "docx"),
+    ("GVC SHEETS.xlsx", "xlsx"),
+    ("GVC SLIDES.pptx", "pptx"),
+    ("GVC PDF.pdf", "pdf"),
+    ("GVC NOTES.txt", "txt"),
+)
+
+for filename, extension in templates:
+    target = os.path.join(template_dir, filename)
+    if os.path.exists(target):
+        continue
+    fd, temporary = tempfile.mkstemp(prefix=".gvc-template-", suffix="." + extension,
+                                     dir=template_dir)
+    os.close(fd)
+    os.unlink(temporary)
+    try:
+        gvc_hub.create_empty(temporary, extension)
+        if os.path.isfile(temporary):
+            os.replace(temporary, target)
+    except Exception as exc:
+        print(f"GVC Templates: não foi possível criar {filename}: {exc}", file=sys.stderr)
+    finally:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+PY

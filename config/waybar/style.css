@@ -5,14 +5,14 @@ window#waybar { background: transparent; color: #f4f6fb; }
 window#waybar.menubar { background: rgba(14,18,28,.80); border-bottom: 1px solid rgba(255,255,255,.08); }
 window#waybar.menubar #custom-gvcos { font-weight: 800; font-size: 13px; letter-spacing: .5px; padding: 0 14px; color: #f4f6fb; }
 window#waybar.menubar #custom-gvcos:hover { background: rgba(255,255,255,.12); border-radius: 8px; }
-window#waybar.menubar #tray, window#waybar.menubar #network, window#waybar.menubar #pulseaudio, window#waybar.menubar #battery { padding: 0 8px; color: #eef2fa; }
+window#waybar.menubar #tray, window#waybar.menubar #network, window#waybar.menubar #pulseaudio, window#waybar.menubar #custom-battery { padding: 0 8px; color: #eef2fa; }
 window#waybar.menubar #clock { padding: 0 12px; font-weight: 600; color: #f4f6fb; }
 window#waybar.menubar #clock:hover, window#waybar.menubar #image:hover { background: rgba(255,255,255,.12); border-radius: 8px; }
 window#waybar.menubar #image { padding: 0 10px; }
 #keyboard-state label { padding: 0 8px; margin: 3px 2px; border-radius: 8px; font-size: 11px; font-weight: 700; }
 #keyboard-state label.locked { background: rgba(118,170,255,.28); color: #cfe0ff; }
 #keyboard-state label.unlocked { font-size: 0; padding: 0; margin: 0; min-width: 0; color: transparent; background: transparent; }
-#battery.warning { color: #f7c96b; } #battery.critical, #network.disconnected, #pulseaudio.muted { color: #ff8b84; }
+#custom-battery.warning { color: #f7c96b; } #custom-battery.critical, #network.disconnected, #pulseaudio.muted { color: #ff8b84; }
 
 /* ---- Dock inferior (cápsula flutuante) ---- */
 window#waybar.dock { background: transparent; }

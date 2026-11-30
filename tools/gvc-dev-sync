@@ -23,6 +23,7 @@ done
 [ -n "$SOURCE" ] || { usage >&2; exit 2; }
 SOURCE="$(cd "$SOURCE" && pwd)"
 for required in build/build.sh tools/gvc-dock tools/gvc-work-setup tools/gvc-songs tools/gvc-theme \
+    tools/gvc-battery tools/gvc-templates tools/gvc-welcome \
     config/skel/.profile config/labwc/rc.xml config/labwc/environment config/labwc/autostart \
     config/waybar/config.template.jsonc config/waybar/style.css \
     config/skel/.config/pcmanfm/gvc-explorer/pcmanfm.conf \
@@ -32,7 +33,7 @@ for required in build/build.sh tools/gvc-dock tools/gvc-work-setup tools/gvc-son
     config/themes/foot-dark.ini config/themes/foot-light.ini \
     config/themes/labwc-dark.themerc config/themes/labwc-light.themerc \
     config/applications/gvc-songs.desktop apps/gvc-work/gvc_common.py apps/gvc-work/gvc_songs.py \
-    assets/icons/apps/GVC_Songs.png assets/work/GVC_Songs.png; do
+    assets/icons/apps/GVC_Songs.png assets/icons/GVC/index.theme assets/work/GVC_Songs.png; do
   [ -f "$SOURCE/$required" ] || { echo "Checkout GVC OS inválido: falta $required" >&2; exit 1; }
 done
 for required_dir in config/themes config/applications assets/icons assets/icons/apps assets/icons/hicolor \
@@ -83,16 +84,20 @@ backup_if_changed "$SOURCE/config/skel/.config/pcmanfm/gvc-explorer/pcmanfm.conf
   "$REAL_HOME/.config/pcmanfm/gvc-explorer/pcmanfm.conf" ".config/pcmanfm/gvc-explorer/pcmanfm.conf"
 install -D -m 644 "$SOURCE/config/skel/.config/pcmanfm/gvc-explorer/pcmanfm.conf" \
   "$REAL_HOME/.config/pcmanfm/gvc-explorer/pcmanfm.conf"
+backup_if_changed "$SOURCE/config/skel/.config/libfm/libfm.conf" \
+  "$REAL_HOME/.config/libfm/libfm.conf" ".config/libfm/libfm.conf"
+install -D -m 644 "$SOURCE/config/skel/.config/libfm/libfm.conf" "$REAL_HOME/.config/libfm/libfm.conf"
 
 install -D -m 644 "$SOURCE/config/waybar/config.template.jsonc" /usr/share/gvc-os/waybar/config.template.jsonc
 install -d /usr/share/gvc-os/themes /usr/share/gvc-os/icons/apps /usr/share/icons/hicolor \
-  /usr/share/applications /usr/lib/gvc-work /usr/share/gvc-work/payload/apps/gvc-work \
+  /usr/share/icons/GVC /usr/share/applications /usr/lib/gvc-work /usr/share/gvc-work/payload/apps/gvc-work \
   /usr/share/gvc-work/payload/assets/work /usr/share/gvc-work/payload/config/applications \
   /usr/share/gvc-work/payload/tools
 cp -a "$SOURCE/config/themes/." /usr/share/gvc-os/themes/
 find "$SOURCE/assets/icons" -maxdepth 1 -type f -name '*.png' -exec install -m 644 {} /usr/share/gvc-os/icons/ \;
 cp -a "$SOURCE/assets/icons/apps/." /usr/share/gvc-os/icons/apps/
 cp -a "$SOURCE/assets/icons/hicolor/." /usr/share/icons/hicolor/
+cp -a "$SOURCE/assets/icons/GVC/." /usr/share/icons/GVC/
 if [ -f "$SOURCE/assets/wallpaper/wallpaper.png" ]; then
   install -D -m 644 "$SOURCE/assets/wallpaper/wallpaper.png" /usr/share/backgrounds/gvc-os/wallpaper.png
 fi
@@ -116,12 +121,17 @@ for item in GVC_Songs.png hicolor/48x48/apps/gvc-songs.png hicolor/64x64/apps/gv
     hicolor/128x128/apps/gvc-songs.png hicolor/256x256/apps/gvc-songs.png hicolor/512x512/apps/gvc-songs.png; do
   install -D -m 644 "$SOURCE/assets/work/$item" "/usr/share/gvc-work/payload/assets/work/$item"
 done
+install -d /usr/share/gvc-work/payload/assets/icons/GVC
+cp -a "$SOURCE/assets/icons/GVC/." /usr/share/gvc-work/payload/assets/icons/GVC/
 install -m 644 "$SOURCE/config/applications/gvc-songs.desktop" \
   /usr/share/gvc-work/payload/config/applications/gvc-songs.desktop
-install -m 755 "$SOURCE/tools/gvc-songs" "$SOURCE/tools/gvc-work-setup" /usr/share/gvc-work/payload/tools/
+install -m 755 "$SOURCE/tools/gvc-songs" "$SOURCE/tools/gvc-work-setup" "$SOURCE/tools/gvc-templates" \
+  /usr/share/gvc-work/payload/tools/
 
 # O payload existente é mesclado sem apagar ícones de outros aplicativos da suíte.
 /usr/local/bin/gvc-work-setup install songs --no-deps
+runuser -u "$REAL_USER" -- env HOME="$REAL_HOME" PATH="/usr/local/bin:/usr/bin:/bin" \
+  gvc-templates >/dev/null 2>&1 || true
 for desktop in pavucontrol mousepad mousepad-settings org.xfce.mousepad-settings; do
   target="/usr/share/applications/$desktop.desktop"
   if [ -f "$target" ]; then
@@ -138,6 +148,7 @@ if command -v update-desktop-database >/dev/null 2>&1; then
 fi
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then
   gtk-update-icon-cache -q -f /usr/share/icons/hicolor >/dev/null 2>&1 || true
+  gtk-update-icon-cache -q -f /usr/share/icons/GVC >/dev/null 2>&1 || true
 fi
 if command -v update-mime-database >/dev/null 2>&1; then
   update-mime-database /usr/share/mime >/dev/null 2>&1 || true

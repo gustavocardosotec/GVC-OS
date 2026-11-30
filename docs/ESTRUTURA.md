@@ -28,11 +28,11 @@ O GVC OS é montado por camadas. `build/build.sh` cria um Debian live, instala o
 
 1. O sistema live entra no usuário `gvc` no terminal 1.
 2. `config/skel/.profile` inicia `labwc`. Em máquinas virtuais, ativa o renderizador por software quando necessário.
-3. `config/labwc/autostart` define o papel de parede e inicia `gvc-dock start`.
+3. `config/labwc/autostart` atualiza as pastas do usuário, cria modelos de arquivo GVC, define o papel de parede e mostra `gvc-welcome`; depois da animação ou de alguns segundos inicia `gvc-dock start`.
 4. `tools/gvc-dock` gera `~/.config/waybar/config.jsonc` a partir de `config/waybar/config.template.jsonc`. A configuração cria a barra de status superior e o dock inferior. Uma trava impede supervisores duplicados; o supervisor reinicia a Waybar após uma falha.
 5. `gvc-theme` aplica o tema atual e atualiza as barras depois de uma alteração.
 
-As barras são uma única configuração Waybar com dois componentes: menu superior com GVC OS, rede, volume, data/hora e bateria quando o equipamento a disponibiliza; e dock centralizado com GVC Menu, atalhos fixados e janelas abertas. A lista de atalhos pertence ao usuário em `~/.config/gvc-os/pinned.list`.
+As barras são uma única configuração Waybar com dois componentes: menu superior com GVC OS, rede, volume, data/hora e bateria; `gvc-battery` informa a carga real quando há bateria e 100% em computadores sem bateria. A dock inferior centralizada inclui apps GVC, atalhos fixados e janelas abertas. A lista de atalhos pertence ao usuário em `~/.config/gvc-os/pinned.list`.
 
 ## Menu, teclado e aplicativos
 
@@ -40,6 +40,9 @@ As barras são uma única configuração Waybar com dois componentes: menu super
 - `Super` e `Super+Espaço` abrem ou fecham GVC Menu; `Esc` e clique fora fecham. `Super+Enter`, `Super+E` e `Super+I` abrem GVC COMANDS, GVC Explorer e GVC Settings.
 - `XKB_DEFAULT_LAYOUT=br` está em `config/labwc/environment`. Scroll Lock não é capturado por um atalho. A Waybar pode exibir o estado de Caps Lock e Scroll Lock quando estiverem ativos.
 - GVC Explorer usa PCManFM com o perfil próprio `gvc-explorer`, definido em `config/skel/.config/pcmanfm/gvc-explorer/pcmanfm.conf`. O `.desktop` e o MIME `inode/directory` apontam para `gvc-explorer`.
+- `tools/gvc-templates` cria modelos válidos DOCX, XLSX, PPTX, PDF e TXT na pasta Modelos; `config/skel/.config/libfm/libfm.conf` habilita o menu Criar Novo do Explorer. O tema de ícones GVC mapeia os tipos de arquivo para DOCS, SHEETS, SLIDES, PDF, NOTES e Songs.
+- GVC DOCS usa `.docx` como padrão e apresenta uma folha A4 centralizada, com papel claro ou escuro. `.gvcdoc` permanece disponível para compatibilidade.
+- `gvc-welcome` mostra uma tela inicial sem credenciais, com data/hora e transição vertical para a área de trabalho. É uma tela de boas-vindas da sessão live, não uma tela de autenticação.
 - GVC NOTES é o editor padrão para texto e Markdown. Mousepad não faz parte da instalação; entradas herdadas do sistema são ocultadas. `pavucontrol` fica oculto no menu e serve apenas como mixer acessado pela barra de volume e pelas configurações.
 
 ## Suíte GVC WORK e GVC Songs

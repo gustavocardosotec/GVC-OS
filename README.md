@@ -1,5 +1,7 @@
 # GVC OS
 
+**Atualização 0.3.0 — Aurora: Área de trabalho e arquivos.**
+
 Distribuição Linux ultraleve, minimalista e de alto contraste, mantida pela **GVC Dev**.
 
 ## Visão do projeto
@@ -75,17 +77,21 @@ O script usa 2 GB de RAM e 2 vCPUs, com aceleração KVM quando disponível. Em 
 
 ## Sessão live
 
-A imagem inicia em modo live com login automático no usuário `gvc` (senha `gvc`).
+A imagem inicia em modo live diretamente no usuário da sessão, sem formulário de login. A entrada na área de trabalho não pede senha.
+
+A tela inicial de boas-vindas mostra data e hora e sobe suavemente para a área de trabalho ao clicar, pressionar Enter ou após alguns segundos. Não pede usuário nem senha.
 
 ### Interface
 
-- **Barra superior:** mostra GVC OS, Wi-Fi ou rede com sinal, volume, data e horário em português; em notebooks, mostra também a porcentagem da bateria. O indicador de bateria some quando o equipamento não fornece esse dado.
+- **Barra superior:** mostra GVC OS, rede, volume, data, horário e bateria; em notebooks mostra a carga detectada e em PCs sem bateria mostra 100%.
 - **GVC Menu:** launcher pesquisável com ícones e abertura por clique único, com os aplicativos GVC em primeiro lugar. `Super` abre e fecha o menu; `Esc` ou um clique fora também fecham.
-- **Dock inferior centralizada:** cápsula flutuante com GVC Menu e atalhos fixados; janelas abertas aparecem com um indicador discreto. Inicia com a sessão gráfica e se recupera de falhas da Waybar. Clique direito nos ícones para fixar/desafixar ou ver a localização do atalho no GVC Explorer; não há um aplicativo separado para configurar a dock.
+- **Dock inferior centralizada:** cápsula flutuante com GVC Menu, Explorer, WORK, DOCS, SHEETS, PDF, NOTES, Songs, Settings e COMANDS; janelas abertas aparecem com um indicador discreto. Inicia com a sessão gráfica e se recupera de falhas da Waybar. Clique direito nos ícones para fixar/desafixar ou ver a localização do atalho no GVC Explorer; não há um aplicativo separado para configurar a dock.
 - **Aparência:** o sistema e os aplicativos GTK do GVC WORK oferecem modos claro e escuro; `GVC Settings` inclui o seletor de aparência.
 - **Apps fixados:** use o botão direito nos ícones da dock ou nos apps do GVC Menu; também há controles em GVC Settings > Dock e no comando interno `gvc-dock`.
 - **GVC COMANDS:** o terminal do GVC OS.
 - **GVC Explorer:** gerenciador de arquivos baseado no PCManFM, aberto também com `Super + E`. O menu de contexto dos arquivos oferece ações como copiar, colar, renomear e ver propriedades.
+- **Criar arquivo no Explorer:** a pasta Modelos oferece GVC DOCS, SHEETS, SLIDES, PDF e NOTES em formatos padrão, com ícones da suíte e abertura no app correspondente. No GVC WORK também se escolhe o aplicativo e formato ao criar.
+- **GVC DOCS:** abre documentos em uma página A4 centralizada; `.docx` é o formato padrão e `.gvcdoc` continua disponível.
 - **GVC Settings (`gvc-settings`):** hardware, sistema, data, hora, fusos horários, áudio, rede, energia, dock e aparência.
 - **Aplicativos incluídos:** GVC Images (imv), GVC Songs (player local de música), captura de tela (grim + slurp), suporte a Flatpak e AppImage. O GVC NOTES é o editor padrão para arquivos `.txt` e `.md`; Mousepad fica fora do sistema.
 
@@ -107,15 +113,16 @@ Seis aplicativos leves, independentes e nativos (Python + GTK3, sem Qt/Electron)
 
 | Aplicativo | Comando | O que faz | Salva/exporta |
 |---|---|---|---|
-| GVC DOCS | `gvc-docs` | Editor de texto rico (fontes, alinhamento, cor, MAIÚSCULA/minúscula/Capitalizar, imagens) | `.gvcdoc`, `.html`, `.docx`, `.txt`, **PDF limpo** |
+| GVC DOCS | `gvc-docs` | Editor em página A4 (fontes, alinhamento, cor, MAIÚSCULA/minúscula/Capitalizar, imagens) | `.docx` padrão, `.gvcdoc`, `.html`, `.txt`, **PDF limpo** |
 | GVC SHEETS | `gvc-sheets` | Planilha com fórmulas (`SOMA`, `MEDIA`, `MIN`, `MAX`, `+ - * /`), bordas, redimensionamento | `.xlsx`, `.csv`, **PDF limpo** |
 | GVC SLIDES | `gvc-slides` | Slides com caixas de texto e imagens, modo apresentação (`←` `→` `Esc`) | `.gvcslides`, `.pptx`, **PDF limpo** |
 | GVC PDF | `gvc-pdf` | Leitor de PDF (zoom, rotação, busca); aceita `gvc-pdf arquivo.pdf` | abre `.pdf` |
 | GVC NOTES | `gvc-notes` | Bloco de notas puro (`.txt`, `.md`, `.py`, `.sh`, `.json`...) | texto simples |
 | GVC Songs | `gvc-songs` | Player leve com fila, reprodução, pausa, busca na faixa e volume | MP3, FLAC, OGG, OPUS e WAV (conforme codecs instalados) |
 
-O **GVC WORK** (`gvc-work`, ícone do pacote) é o instalador/lançador: abre, instala e remove cada app e cria arquivos
-novos no formato escolhido (documento, planilha, apresentação). Pela linha de comando:
+O **GVC WORK** (`gvc-work`, ícone do pacote) é o instalador/lançador: abre, instala e remove cada app e, ao criar,
+pergunta o aplicativo e o formato (documento, planilha, apresentação, PDF ou nota). O GVC Explorer também apresenta
+modelos GVC na pasta Modelos do menu Criar Novo. Pela linha de comando:
 
 ```bash
 gvc-work-setup list
@@ -124,8 +131,9 @@ sudo gvc-work-setup remove sheets
 gvc-work-setup verify all
 ```
 
-Os apps aparecem no GVC Menu, com seus ícones oficiais em `/usr/share/icons/hicolor/*/apps`; `.txt` e `.md` abrem no
-GVC NOTES, `.pdf` no GVC PDF e arquivos de áudio no GVC Songs. Dependências (Debian Trixie): `python3-gi`, `python3-gi-cairo`,
+Os apps aparecem no GVC Menu, com seus ícones oficiais em `/usr/share/icons/hicolor/*/apps`; o tema GVC também associa
+ícones dos formatos aos arquivos no Explorer. `.txt` e `.md` abrem no GVC NOTES, `.pdf` no GVC PDF e áudio no GVC Songs.
+Dependências (Debian Trixie): `python3-gi`, `python3-gi-cairo`, `python3-cairo`,
 `gir1.2-gtk-3.0`, `gir1.2-poppler-0.18`, `python3-openpyxl`, `fonts-liberation2`, `python3-gst-1.0`, `gir1.2-gstreamer-1.0`,
 `gstreamer1.0-plugins-base` e `gstreamer1.0-plugins-good`.
 
@@ -142,11 +150,7 @@ execute `bash build/gen-assets.sh` antes de gerar a ISO.
 - **De fábrica no GVC OS:** o `build.sh` instala os 6 apps por padrão (`GVC_WORK_PREINSTALL=1`). Com
   `GVC_WORK_PREINSTALL=0 sudo ./build/build.sh` só o GVC WORK (hub) e o instalador ficam na ISO e o payload é guardado em
   `/usr/share/gvc-work/payload`; cada app é instalado depois (`sudo gvc-work-setup install docs`).
-- **Pacote Debian:** `./build/make-deb.sh` gera `out/gvc-work_0.1.0_all.deb` (`sudo apt install ./out/gvc-work_0.1.0_all.deb`).
-
-## Verificação desta entrega
-
-As alterações foram preparadas a partir de um ZIP parcial. Não foi gerada uma ISO nem executado um boot em VM ou hardware real durante esta edição. Faça a verificação no ambiente Linux descrita em [`docs/ESTRUTURA.md`](docs/ESTRUTURA.md) antes de distribuir a imagem.
+- **Pacote Debian:** `./build/make-deb.sh` gera `out/gvc-work_0.2.0_all.deb` (`sudo apt install ./out/gvc-work_0.2.0_all.deb`).
 
 ## Direitos autorais
 

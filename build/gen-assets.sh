@@ -82,4 +82,73 @@ for app in Docs Sheets Slides PDF Notes Work Songs; do
   done
 done
 
+# Tema de ícones GVC: os ícones dos tipos de arquivo aparecem com a marca da suíte
+# no PCManFM, enquanto os demais ícones continuam herdando do Adwaita.
+GVC_THEME_DIR="$ICON_DIR/GVC"
+mkdir -p "$GVC_THEME_DIR"
+cat > "$GVC_THEME_DIR/index.theme" <<'THEME'
+[Icon Theme]
+Name=GVC
+Comment=Ícones GVC com compatibilidade Adwaita
+Inherits=Adwaita,hicolor
+Directories=48x48/mimetypes,64x64/mimetypes,128x128/mimetypes,256x256/mimetypes,512x512/mimetypes
+
+[48x48/mimetypes]
+Size=48
+Context=MimeTypes
+Type=Fixed
+
+[64x64/mimetypes]
+Size=64
+Context=MimeTypes
+Type=Fixed
+
+[128x128/mimetypes]
+Size=128
+Context=MimeTypes
+Type=Fixed
+
+[256x256/mimetypes]
+Size=256
+Context=MimeTypes
+Type=Fixed
+
+[512x512/mimetypes]
+Size=512
+Context=MimeTypes
+Type=Fixed
+THEME
+
+while IFS=: read -r mime_name app_id; do
+  for size in 48 64 128 256 512; do
+    source="$WORK_ICON_DIR/hicolor/${size}x${size}/apps/gvc-$app_id.png"
+    target="$GVC_THEME_DIR/${size}x${size}/mimetypes/$mime_name.png"
+    [ -f "$source" ] || continue
+    mkdir -p "$(dirname "$target")"
+    cp "$source" "$target"
+  done
+done <<'MIME_ICON_MAP'
+application-x-gvcdoc:docs
+application-vnd.openxmlformats-officedocument.wordprocessingml.document:docs
+text-html:docs
+application-vnd.ms-excel:sheets
+application-vnd.openxmlformats-officedocument.spreadsheetml.sheet:sheets
+text-csv:sheets
+application-x-gvcslides:slides
+application-vnd.openxmlformats-officedocument.presentationml.presentation:slides
+application-pdf:pdf
+text-plain:notes
+text-markdown:notes
+text-x-python:notes
+application-x-shellscript:notes
+application-json:notes
+audio-mpeg:songs
+audio-flac:songs
+audio-ogg:songs
+audio-opus:songs
+audio-x-opus+ogg:songs
+audio-wav:songs
+audio-x-wav:songs
+MIME_ICON_MAP
+
 echo "[assets] concluído."

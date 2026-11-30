@@ -9,7 +9,7 @@
     "passthrough": false,
     "modules-left": ["custom/gvcos"],
     "modules-center": [],
-    "modules-right": ["keyboard-state", "tray", "network", "pulseaudio", "battery", "clock", "image#power"],
+    "modules-right": ["keyboard-state", "tray", "network", "pulseaudio", "custom/battery", "clock", "image#power"],
 
     "custom/gvcos": { "format": "GVC OS", "tooltip": false, "on-click": "gvc-menu" },
     "image#power": { "path": "/usr/share/gvc-os/icons/power.png", "size": 16, "tooltip": false, "on-click": "gvc-power" },
@@ -29,11 +29,14 @@
       "on-click": "gvc-comands -e nmtui"
     },
     "pulseaudio": { "format": "Vol {volume}%", "format-muted": "Mudo", "tooltip": false, "on-click": "pavucontrol" },
-    "battery": {
-      "format": "Bateria {capacity}%",
-      "format-charging": "Bateria {capacity}%",
-      "format-plugged": "Bateria {capacity}%",
-      "states": { "warning": 20, "critical": 10 }
+    "custom/battery": {
+      "exec": "gvc-battery",
+      "return-type": "json",
+      "format": "Bateria {text}",
+      "tooltip": true,
+      "tooltip-format": "{tooltip}",
+      "interval": 30,
+      "on-click": "gvc-settings --menu power"
     },
     "clock": {
       "locale": "pt_BR.UTF-8",
@@ -55,7 +58,7 @@
     "modules-center": ["image#start", __PIN_NAMES__ "custom/dsep", "wlr/taskbar"],
     "modules-right": [],
 
-    "image#start": { "path": "__START_ICON__", "size": 56, "tooltip-format": "GVC Menu", "on-click": "gvc-menu" },
+    "image#start": { "path": __START_ICON__, "size": 56, "tooltip-format": "GVC Menu", "on-click": "gvc-menu" },
 __PIN_DEFS__
     "custom/dsep": { "format": " ", "tooltip": false },
     "wlr/taskbar": {

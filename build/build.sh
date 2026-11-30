@@ -28,7 +28,7 @@ DEBIAN_MIRROR="${DEBIAN_MIRROR:-http://deb.debian.org/debian}"
 EXTRA_PACKAGES="${EXTRA_PACKAGES:-}"
 GVC_WORK_PREINSTALL="${GVC_WORK_PREINSTALL:-1}"
 GVC_FIRMWARE="${GVC_FIRMWARE:-0}"
-GVC_VERSION="0.2.0"
+GVC_VERSION="0.3.0"
 GVC_LIVE_USER="gvc"
 
 log()  { printf '\n\e[1;33m[GVC OS]\e[0m %s\n' "$*"; }
@@ -80,7 +80,8 @@ stage_assets() {
   if [ ! -f "$ROOT_DIR/assets/wallpaper/wallpaper.png" ] || \
      [ ! -f "$ROOT_DIR/config/plymouth/gvc-os/logo.png" ] || \
      [ ! -f "$ROOT_DIR/assets/work/hicolor/512x512/apps/gvc-work.png" ] || \
-     [ ! -f "$ROOT_DIR/assets/icons/hicolor/48x48/apps/gvc-explorer.png" ]; then
+     [ ! -f "$ROOT_DIR/assets/icons/hicolor/48x48/apps/gvc-explorer.png" ] || \
+     [ ! -f "$ROOT_DIR/assets/icons/GVC/index.theme" ]; then
     log "Gerando assets oficiais (logo, papel de parede e ícones)"
     bash "$ROOT_DIR/build/gen-assets.sh"
   fi
@@ -245,12 +246,14 @@ stage_files() {
 
   # Wallpaper, logos e ícones oficiais do GVC Menu e dos aplicativos
   install -d "$CHROOT_DIR/usr/share/backgrounds/gvc-os" "$CHROOT_DIR/usr/share/gvc-os/icons/apps" \
-    "$CHROOT_DIR/usr/share/gvc-os/themes" "$CHROOT_DIR/usr/share/icons/hicolor"
+    "$CHROOT_DIR/usr/share/gvc-os/themes" "$CHROOT_DIR/usr/share/icons/hicolor" \
+    "$CHROOT_DIR/usr/share/icons/GVC"
   cp "$ROOT_DIR/assets/wallpaper/wallpaper.png" "$CHROOT_DIR/usr/share/backgrounds/gvc-os/wallpaper.png"
   cp "$ROOT_DIR"/assets/logo/gvc-logo-*.png "$CHROOT_DIR/usr/share/gvc-os/"
   cp "$ROOT_DIR"/assets/icons/*.png "$CHROOT_DIR/usr/share/gvc-os/icons/"
   cp -a "$ROOT_DIR/assets/icons/apps/." "$CHROOT_DIR/usr/share/gvc-os/icons/apps/"
   cp -a "$ROOT_DIR/assets/icons/hicolor/." "$CHROOT_DIR/usr/share/icons/hicolor/"
+  cp -a "$ROOT_DIR/assets/icons/GVC/." "$CHROOT_DIR/usr/share/icons/GVC/"
   cp "$ROOT_DIR"/config/themes/* "$CHROOT_DIR/usr/share/gvc-os/themes/"
 
   # Entradas .desktop (aparecem no wofi --show drun)
@@ -308,6 +311,7 @@ stage_work() {
   mkdir -p "$CHROOT_DIR/usr/share/mime/packages"
   chroot "$CHROOT_DIR" update-mime-database /usr/share/mime || true
   chroot "$CHROOT_DIR" gtk-update-icon-cache -q -f /usr/share/icons/hicolor || true
+  chroot "$CHROOT_DIR" gtk-update-icon-cache -q -f /usr/share/icons/GVC || true
   # o usuário live pode instalar/remover apps do GVC WORK sem senha
   chroot "$CHROOT_DIR" visudo -cf /etc/sudoers.d/gvc-live
 }

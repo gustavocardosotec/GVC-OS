@@ -71,6 +71,9 @@ toolbar-box, .gvc-toolbar {{ background-color: {bg}; padding: 6px 8px; border-bo
 .gvc-title {{ color: {accent}; font-weight: bold; font-size: 15pt; }}
 .gvc-muted {{ color: {muted}; }}
 .gvc-card {{ background-color: {surface}; border: 1px solid {line}; border-radius: 14px; padding: 12px; }}
+.gvc-docs-workspace {{ background-color: {bg}; }}
+.gvc-paper-page {{ background-color: #ffffff; border: 1px solid #d8dee8; box-shadow: 0 8px 28px rgba(0,0,0,.20); }}
+.gvc-paper-page-dark {{ background-color: {canvas}; border-color: {line}; }}
 textview, textview text {{ background-color: {canvas}; color: {paper_text}; caret-color: {accent}; }}
 textview.gvc-paper, textview.gvc-paper text {{ background-color: #ffffff; color: #202020; caret-color: #202020; }}
 textview selection, textview text selection {{ background-color: {accent}; color: #ffffff; }}
