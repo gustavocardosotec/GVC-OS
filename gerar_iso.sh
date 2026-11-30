@@ -63,6 +63,8 @@ case "$(uname -s 2>/dev/null || true)" in
         STATUS=$?
 
         set -e
+        echo
+        read -r -p "Pressione Enter para fechar..." _ || true
         exit "$STATUS"
         ;;
 esac
@@ -202,7 +204,7 @@ rsync -a \
 
 # Projeto editado no Windows pode ter CRLF: quebra shebang e scripts no Linux
 grep -rIlP '\r$' "$BUILD_ROOT/build" "$BUILD_ROOT/tools" "$BUILD_ROOT/config" "$BUILD_ROOT/apps" "$BUILD_ROOT/instalar.sh" 2>/dev/null \
-    | xargs -r sed -i 's/\r$//'
+    | xargs -r sed -i 's/\r$//' || true
 
 chmod +x "$BUILD_ROOT"/build/*.sh "$BUILD_ROOT"/tools/* 2>/dev/null || true
 

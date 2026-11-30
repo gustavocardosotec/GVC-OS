@@ -1,4 +1,0 @@
-#!/usr/bin/env bash
-set -euo pipefail
-# GVC Explorer usa um perfil próprio do PCManFM para manter as preferências do usuário isoladas.
-exec pcmanfm --profile=gvc-explorer "$@"

@@ -1,5 +1,0 @@
-# Scripts e configs sempre com fim de linha LF (evita quebrar no Linux ao clonar no Windows)
-* text=auto eol=lf
-*.png binary
-*.jpeg binary
-*.jpg binary

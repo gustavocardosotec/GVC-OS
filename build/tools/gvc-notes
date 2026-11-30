@@ -1,8 +1,0 @@
-#!/usr/bin/env bash
-# gvc-notes - inicia GVC NOTES (GVC WORK, por Gustavo Vicente Cardoso / GVC Dev).
-set -euo pipefail
-dir="/usr/lib/gvc-work"
-if [ ! -f "$dir/gvc_notes.py" ]; then
-  dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../apps/gvc-work" && pwd)"
-fi
-exec python3 "$dir/gvc_notes.py" "$@"
