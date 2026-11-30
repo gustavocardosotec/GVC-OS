@@ -5,6 +5,7 @@ staging/
 
 # Imagens geradas
 out/
+iso/
 *.iso
 *.img
 *.squashfs
