@@ -11,3 +11,9 @@ menu.items.bg.color: #FFFFFF
 menu.items.text.color: #202735
 menu.items.active.bg.color: #E5EEFC
 menu.items.active.text.color: #1D4C8B
+window.button.width: 22
+window.button.height: 22
+window.button.spacing: 2
+window.button.hover.bg.color: #00000000
+window.label.text.justify: center
+window.titlebar.padding.width: 10

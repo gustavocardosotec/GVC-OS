@@ -28,7 +28,7 @@ DEBIAN_MIRROR="${DEBIAN_MIRROR:-http://deb.debian.org/debian}"
 EXTRA_PACKAGES="${EXTRA_PACKAGES:-}"
 GVC_WORK_PREINSTALL="${GVC_WORK_PREINSTALL:-1}"
 GVC_FIRMWARE="${GVC_FIRMWARE:-0}"
-GVC_VERSION="0.3.0"
+GVC_VERSION="0.4.0"
 GVC_LIVE_USER="gvc"
 
 log()  { printf '\n\e[1;33m[GVC OS]\e[0m %s\n' "$*"; }
@@ -252,9 +252,16 @@ stage_files() {
   cp "$ROOT_DIR"/assets/logo/gvc-logo-*.png "$CHROOT_DIR/usr/share/gvc-os/"
   cp "$ROOT_DIR"/assets/icons/*.png "$CHROOT_DIR/usr/share/gvc-os/icons/"
   cp -a "$ROOT_DIR/assets/icons/apps/." "$CHROOT_DIR/usr/share/gvc-os/icons/apps/"
+  cp -a "$ROOT_DIR/assets/icons/menubar-dark" "$ROOT_DIR/assets/icons/menubar-light" "$CHROOT_DIR/usr/share/gvc-os/icons/"
   cp -a "$ROOT_DIR/assets/icons/hicolor/." "$CHROOT_DIR/usr/share/icons/hicolor/"
   cp -a "$ROOT_DIR/assets/icons/GVC/." "$CHROOT_DIR/usr/share/icons/GVC/"
-  cp "$ROOT_DIR"/config/themes/* "$CHROOT_DIR/usr/share/gvc-os/themes/"
+  cp -a "$ROOT_DIR"/config/themes/. "$CHROOT_DIR/usr/share/gvc-os/themes/"
+
+  # Fonte Inter hospedada localmente (OFL 1.1): o sistema não depende de internet nem de fontes externas
+  install -d "$CHROOT_DIR/usr/share/fonts/opentype/gvc-os"
+  cp "$ROOT_DIR"/assets/fonts/inter/*.otf "$ROOT_DIR/assets/fonts/inter/LICENSE-Inter.txt" \
+    "$CHROOT_DIR/usr/share/fonts/opentype/gvc-os/"
+  chroot "$CHROOT_DIR" fc-cache -f >/dev/null 2>&1 || true
 
   # Entradas .desktop (aparecem no wofi --show drun)
   install -d "$CHROOT_DIR/usr/share/applications"

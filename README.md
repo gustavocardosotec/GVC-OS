@@ -1,6 +1,6 @@
 # GVC OS
 
-**Atualização 0.3.0 — Aurora: Área de trabalho e arquivos.**
+**Atualização 0.4.0 "Aurora": novo visual inspirado no macOS.**
 
 Distribuição Linux ultraleve, minimalista e de alto contraste, mantida pela **GVC Dev**.
 
@@ -170,3 +170,8 @@ e quem tem root numa instalação própria pode modificá-lo (a violação é en
 ## Licença e marca
 
 Logo e marca **GVC OS** pertencem à **GVC Dev**.
+
+
+## 0.4.0 "Aurora"
+
+Novo visual do GVC OS, com temas claro e escuro. Veja o `CHANGELOG.md` para o resumo da atualização.

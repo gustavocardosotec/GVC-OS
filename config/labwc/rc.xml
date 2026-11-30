@@ -2,8 +2,15 @@
 <labwc_config>
   <theme>
     <cornerRadius>14</cornerRadius>
-    <font place="" name="DejaVu Sans" size="10" />
+    <name>GVC</name>
+    <font place="" name="Inter" size="10" />
+    <font place="ActiveWindow" name="Inter" size="10" weight="bold" />
   </theme>
+
+  <!-- Botões em bolinhas (estilo macOS) no canto superior direito: fechar, minimizar, maximizar -->
+  <titlebar>
+    <layout>:close,iconify,max</layout>
+  </titlebar>
 
   <!-- Janelas novas centralizadas (também serve de fallback para o GVC Menu sem layer-shell) -->
   <placement>
@@ -30,7 +37,7 @@
   <windowRules>
     <!-- GVC Menu: sem barra de título nem botões de janela. GTK3 não negocia decoração com o labwc,
          então a regra do compositor é obrigatória (o app também usa set_decorated(False)). -->
-    <windowRule identifier="gvc-menu" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes" />
+    <windowRule identifier="gvc-menu" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes"><action name="Maximize" /></windowRule>
     <windowRule title="GVC Menu" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes" />
 
     <!-- GVC Explorer (PCManFM): tamanho inicial confortável -->
