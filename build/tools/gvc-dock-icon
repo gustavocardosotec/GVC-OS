@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""gvc-dock-icon - gera as duas versões do ícone da dock (normal e "app aberto" com ponto indicador).
+
+Uso: gvc-dock-icon ORIGEM SAIDA_NORMAL SAIDA_ABERTO
+
+Cria duas imagens 60x60 com o mesmo tamanho (o ícone fica no alto e há espaço reservado abaixo dele),
+para o layout da dock não "pular" quando o indicador aparece. Usado só por gvc-dock.
+"""
+import sys
+
+import gi
+
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf, GLib  # noqa: E402
+
+CANVAS, ICON, TOP = 60, 44, 3
+DOT_RADIUS, DOT_Y = 2.6, 55
+
+
+def compose(src, with_dot):
+    icon = GdkPixbuf.Pixbuf.new_from_file_at_size(src, ICON, ICON)
+    canvas = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, True, 8, CANVAS, CANVAS)
+    canvas.fill(0x00000000)
+    left = (CANVAS - icon.get_width()) // 2
+    top = TOP + (ICON - icon.get_height()) // 2
+    icon.copy_area(0, 0, icon.get_width(), icon.get_height(), canvas, left, top)
+    if not with_dot:
+        return canvas
+    pixels = bytearray(canvas.get_pixels())
+    stride = canvas.get_rowstride()
+    cx = CANVAS / 2.0
+    for y in range(int(DOT_Y - 4), int(DOT_Y + 5)):
+        for x in range(int(cx - 5), int(cx + 6)):
+            if not (0 <= x < CANVAS and 0 <= y < CANVAS):
+                continue
+            dist = ((x + 0.5 - cx) ** 2 + (y + 0.5 - DOT_Y) ** 2) ** 0.5
+            cover = max(0.0, min(1.0, DOT_RADIUS + 0.5 - dist))  # borda suavizada
+            if cover <= 0:
+                continue
+            off = y * stride + x * 4
+            pixels[off:off + 4] = bytes((255, 255, 255, int(235 * cover)))
+    return GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(bytes(pixels)), GdkPixbuf.Colorspace.RGB, True, 8,
+                                           CANVAS, CANVAS, stride)
+
+
+def main():
+    if len(sys.argv) != 4:
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    src, plain, active = sys.argv[1:4]
+    try:
+        compose(src, False).savev(plain, "png", [], [])
+        compose(src, True).savev(active, "png", [], [])
+    except GLib.Error as exc:
+        print(f"gvc-dock-icon: {exc.message}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

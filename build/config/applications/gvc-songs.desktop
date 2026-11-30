@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=GVC Songs
+GenericName=Player de música
+Comment=Organize e reproduza músicas locais
+Exec=gvc-songs %U
+Icon=gvc-songs
+Terminal=false
+Categories=AudioVideo;Player;Audio;
+MimeType=audio/mpeg;audio/flac;audio/ogg;audio/wav;audio/x-wav;audio/opus;audio/x-opus+ogg;
+Keywords=música;player;áudio;playlist;mp3;flac;ogg;opus;wav;
+StartupWMClass=gvc-songs
+StartupNotify=false

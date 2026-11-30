@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Inicia GVC Songs (GVC WORK), com fallback para execução a partir do repositório.
+set -euo pipefail
+dir="/usr/lib/gvc-work"
+if [ ! -f "$dir/gvc_songs.py" ]; then
+  dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../apps/gvc-work" && pwd)"
+fi
+exec python3 "$dir/gvc_songs.py" "$@"

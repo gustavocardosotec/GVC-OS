@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Mantém gvc-config como comando compatível enquanto o nome visual é GVC Settings.
+exec gvc-config "$@"

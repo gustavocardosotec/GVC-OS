@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=GVC OS
+Description=GVC OS 0.4 Aurora: logo centralizada com barra de progresso fina sobre fundo preto
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/gvc-os
+ScriptFile=/usr/share/plymouth/themes/gvc-os/gvc-os.script

@@ -1,0 +1,8 @@
+/* Modo "Reduzir transparência" (claro). */
+@define-color glass_bg rgba(245,247,250,.95);
+@define-color glass_bg_strong rgba(250,251,253,.97);
+@define-color menubar_bg rgba(245,247,250,.95);
+@define-color tooltip_bg rgba(255,255,255,.98);
+@define-color button_glass rgba(255,255,255,.95);
+@define-color button_glass_hover rgba(255,255,255,1);
+@define-color button_glass_press rgba(228,232,240,.98);

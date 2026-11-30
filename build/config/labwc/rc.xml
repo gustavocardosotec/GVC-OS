@@ -1,0 +1,48 @@
+<?xml version="1.0"?>
+<labwc_config>
+  <theme>
+    <cornerRadius>14</cornerRadius>
+    <name>GVC</name>
+    <font place="" name="Inter" size="10" />
+    <font place="ActiveWindow" name="Inter" size="10" weight="bold" />
+  </theme>
+
+  <!-- Botões em bolinhas (estilo macOS) no canto superior direito: fechar, minimizar, maximizar -->
+  <titlebar>
+    <layout>:close,iconify,max</layout>
+  </titlebar>
+
+  <!-- Janelas novas centralizadas (também serve de fallback para o GVC Menu sem layer-shell) -->
+  <placement>
+    <policy>center</policy>
+  </placement>
+
+  <keyboard>
+    <default />
+    <!-- Super sozinha = toggle do GVC Menu (o próprio gvc-menu abre se estiver fechado e fecha se estiver aberto) -->
+    <keybind key="Super_L" onRelease="yes"><action name="Execute" command="gvc-menu" /></keybind>
+    <keybind key="Super_R" onRelease="yes"><action name="Execute" command="gvc-menu" /></keybind>
+    <keybind key="W-space"><action name="Execute" command="gvc-menu" /></keybind>
+    <keybind key="W-d"><action name="Execute" command="gvc-menu" /></keybind>
+    <keybind key="W-Return"><action name="Execute" command="gvc-comands" /></keybind>
+    <keybind key="W-e"><action name="Execute" command="gvc-explorer" /></keybind>
+    <keybind key="W-i"><action name="Execute" command="gvc-settings" /></keybind>
+    <keybind key="Print"><action name="Execute" command="gvc-screenshot full" /></keybind>
+    <keybind key="S-Print"><action name="Execute" command="gvc-screenshot area" /></keybind>
+    <keybind key="W-q"><action name="Close" /></keybind>
+    <keybind key="W-f"><action name="ToggleMaximize" /></keybind>
+    <!-- Scroll_Lock NÃO pode ter keybind: a tecla precisa chegar intacta ao XKB e aos aplicativos. -->
+  </keyboard>
+
+  <windowRules>
+    <!-- GVC Menu: sem barra de título nem botões de janela. GTK3 não negocia decoração com o labwc,
+         então a regra do compositor é obrigatória (o app também usa set_decorated(False)). -->
+    <windowRule identifier="gvc-menu" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes"><action name="Maximize" /></windowRule>
+    <windowRule title="GVC Menu" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes" />
+
+    <!-- GVC Explorer (PCManFM): tamanho inicial confortável -->
+    <windowRule identifier="pcmanfm">
+      <action name="ResizeTo" width="980" height="640" />
+    </windowRule>
+  </windowRules>
+</labwc_config>

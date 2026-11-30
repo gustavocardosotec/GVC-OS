@@ -1,0 +1,10 @@
+GVC OS / GVC WORK
+Copyright (c) 2026 Gustavo Vicente Cardoso (GVC Dev). Todos os direitos reservados.
+Autor: Gustavo Vicente Cardoso - https://www.instagram.com/gvc.dev/
+
+O codigo original, os nomes (GVC OS, GVC WORK, GVC DOCS, GVC SHEETS, GVC SLIDES, GVC PDF, GVC NOTES, GVC COMANDS),
+a identidade visual e os icones deste repositorio pertencem ao autor.
+E proibido remover ou alterar este aviso e os creditos de autoria ao redistribuir.
+
+Componentes de terceiros incluidos ou instalados pelo build (Debian Trixie, kernel Linux, labwc, Waybar, wofi, foot,
+GTK, PyGObject, Poppler, openpyxl, Liberation Fonts etc.) sao distribuidos sob as suas respectivas licencas.

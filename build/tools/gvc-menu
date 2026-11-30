@@ -1,0 +1,560 @@
+#!/usr/bin/env python3
+"""GVC Menu: busca de aplicativos com abertura por clique único.
+
+Super / Super+Espaço abrem; pressionar de novo (ou Esc, ou clicar fora) fecha.
+Autor: Gustavo Vicente Cardoso (GVC Dev) - https://www.instagram.com/gvc.dev/
+"""
+import os
+import fcntl
+import re
+import signal
+import subprocess
+import sys
+import time
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gvc_ui  # noqa: E402
+
+THEME_FILE = os.path.expanduser("~/.config/gvc-os/theme")
+PINNED_FILE = os.path.expanduser("~/.config/gvc-os/pinned.list")
+ICON_FILE = "/usr/share/gvc-os/icons/apps/GVC_Menu.png"
+ICON_FALLBACK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "icons", "apps", "GVC_Menu.png")
+# Apps do próprio GVC OS aparecem primeiro, nesta ordem.
+FIRST = ("gvc-explorer", "gvc-work", "gvc-docs", "gvc-sheets", "gvc-slides", "gvc-pdf", "gvc-notes",
+         "gvc-songs", "gvc-comands", "gvc-settings")
+LOCK_FILE = os.path.expanduser("~/.cache/gvc-menu.lock")
+LOCK_HANDLE = None
+MENU_INSTANCE = None
+
+def read_theme():
+    try:
+        with open(THEME_FILE, encoding="utf-8") as handle:
+            return "light" if handle.read().strip() == "light" else "dark"
+    except OSError:
+        return "dark"
+
+
+def icon_path():
+    for path in (ICON_FILE, ICON_FALLBACK):
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+def app_key(app):
+    identity = (app.get_id() or "").removesuffix(".desktop")
+    rank = FIRST.index(identity) if identity in FIRST else len(FIRST)
+    return (rank, (app.get_display_name() or app.get_name() or "").casefold())
+
+
+COMPONENT_CSS = """
+window.gvc-menu-window { background-color: @bg_base; color: @text; font-family: %(font)s; }
+.gvc-menu-stage { background-color: transparent; }
+.gvc-menu-veil { background-color: %(veil)s; }
+.section-title { color: %(label)s; font-size: %(f14)dpx; font-weight: 700; letter-spacing: .14em; }
+.muted { color: @text_3; font-size: %(f14)dpx; }
+button { background-image: none; box-shadow: none; text-shadow: none; }
+button.gvc-pill { background-color: @glass_bg; color: @text; border: 1px solid @glass_border; border-radius: %(r22)dpx;
+  padding: 0 %(p18)dpx; min-height: %(h44)dpx; font-size: %(f15)dpx; font-weight: 500;
+  box-shadow: 0 20px 60px rgba(0,0,0,.45), inset 0 1px 0 @glass_highlight; transition: background-color 300ms ease, color 300ms ease, border-color 300ms ease; }
+button.gvc-pill:hover { background-color: @glass_bg_strong; }
+button.gvc-pill:focus, button.app-tile:focus { box-shadow: 0 0 0 2px @focus_ring; }
+entry.gvc-search { background-image: none; background-color: @glass_bg; color: @text; border: 1px solid @glass_border;
+  border-radius: %(r26)dpx; padding: 0 %(p18)dpx; min-height: %(h52)dpx; font-size: %(f18)dpx;
+  box-shadow: 0 20px 60px rgba(0,0,0,.45), inset 0 1px 0 @glass_highlight; transition: box-shadow 150ms ease, background-color 300ms ease; }
+entry.gvc-search:focus { box-shadow: 0 0 0 2px alpha(@focus_ring, .6), 0 20px 60px rgba(0,0,0,.45); }
+button.app-tile { background-image: none; background-color: transparent; color: @text; border: none; border-radius: 22px;
+  padding: 0; box-shadow: none; }
+button.app-tile label { color: @text; font-size: %(f18)dpx; font-weight: 500; text-shadow: %(tshadow)s; }
+button.app-tile image { -gtk-icon-shadow: 0 6px 10px rgba(0,0,0,.35); -gtk-icon-transform: scale(1);
+  transition: -gtk-icon-transform 150ms cubic-bezier(.34,1.56,.64,1); }
+button.app-tile:hover image, button.app-tile:focus image { -gtk-icon-transform: translateY(-2px) scale(1.06); }
+button.app-tile:active image { -gtk-icon-transform: scale(.94); }
+scrolledwindow, viewport, box, flowbox, flowboxchild { background-color: transparent; border: none; }
+flowboxchild:focus { outline: none; }
+.gvc-dot { min-width: %(dot)dpx; min-height: %(dot)dpx; border-radius: %(dot)dpx; background-color: alpha(@text, .35); transition: background-color 150ms ease; }
+.gvc-dot.active { background-color: @text; }
+"""
+
+
+class Wallpaper(Gtk.DrawingArea):
+    """Papel de parede nítido com o desfoque (imagem pré-borrada, 44px) em crossfade: blur 0 -> 1."""
+
+    def __init__(self, theme):
+        super().__init__()
+        self.blur = 0.0
+        self.solid = gvc_ui.reduce_transparency()
+        self.set_theme(theme)
+        self.cache = {}
+        self.connect("draw", self.on_draw)
+
+    def set_theme(self, theme):
+        self.sharp = gvc_ui.load_pixbuf(gvc_ui.wallpaper_path(theme))
+        self.soft = gvc_ui.load_pixbuf(gvc_ui.wallpaper_path(theme, blurred=True))
+        self.base = (0.008, 0.02, 0.04) if theme == "dark" else (0.918, 0.945, 0.957)
+        self.cache = {}
+        self.queue_draw()
+
+    def set_blur(self, value):
+        self.blur = value
+        self.queue_draw()
+
+    def scaled(self, key, pixbuf, width, height):
+        hit = self.cache.get(key)
+        if hit and hit[0] == (width, height):
+            return hit[1]
+        ratio = max(width / pixbuf.get_width(), height / pixbuf.get_height())
+        new_w, new_h = int(pixbuf.get_width() * ratio) + 1, int(pixbuf.get_height() * ratio) + 1
+        data = (pixbuf.scale_simple(new_w, new_h, GdkPixbuf.InterpType.BILINEAR), (width - new_w) / 2, (height - new_h) / 2)
+        self.cache[key] = ((width, height), data)
+        return data
+
+    def on_draw(self, _widget, context):
+        width, height = self.get_allocated_width(), self.get_allocated_height()
+        context.set_source_rgb(*self.base)
+        context.paint()
+        if self.solid:
+            return False
+        for key, pixbuf, alpha in (("sharp", self.sharp, 1.0), ("soft", self.soft, self.blur)):
+            if pixbuf and alpha > 0.001:
+                image, off_x, off_y = self.scaled(key, pixbuf, width, height)
+                Gdk.cairo_set_source_pixbuf(context, image, off_x, off_y)
+                context.paint_with_alpha(alpha)
+        return False
+
+
+class MoonIcon(Gtk.DrawingArea):
+    """Meia-lua do botão 'Alternar tema' (desenhada, sem emoji)."""
+
+    def __init__(self, size):
+        super().__init__()
+        self.set_size_request(size, size)
+        self.connect("draw", self.on_draw)
+
+    def on_draw(self, widget, context):
+        import math
+        size = min(widget.get_allocated_width(), widget.get_allocated_height())
+        color = widget.get_style_context().get_color(Gtk.StateFlags.NORMAL)
+        context.set_source_rgba(color.red, color.green, color.blue, color.alpha)
+        context.set_line_width(1.6)
+        cx = cy = size / 2
+        radius = size / 2 - 1.5
+        context.arc(cx, cy, radius, 0, 2 * math.pi)
+        context.stroke()
+        context.arc(cx, cy, radius, math.pi / 2, 3 * math.pi / 2)
+        context.fill()
+        return False
+
+
+class AppButton(Gtk.Button):
+    def __init__(self, app_info, scale):
+        super().__init__()
+        self.app_info = app_info
+        name = app_info.get_display_name() or app_info.get_name()
+        description = app_info.get_description() or ""
+        self.search_text = " ".join((name, description, app_info.get_id() or "",
+                                     " ".join(app_info.get_keywords() if hasattr(app_info, "get_keywords") else []))).casefold()
+        self.set_tooltip_text(description or name)
+        self.set_relief(Gtk.ReliefStyle.NONE)
+        self.get_style_context().add_class("app-tile")
+        self.set_size_request(gvc_ui.px(183, scale), -1)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=gvc_ui.px(16, scale))
+        box.set_margin_top(gvc_ui.px(6, scale))
+        box.set_margin_bottom(gvc_ui.px(6, scale))
+        icon = app_info.get_icon()
+        image = Gtk.Image.new_from_gicon(icon, Gtk.IconSize.DIALOG) if icon else \
+            Gtk.Image.new_from_icon_name("application-x-executable", Gtk.IconSize.DIALOG)
+        image.set_pixel_size(gvc_ui.px(132, scale))
+        label = Gtk.Label(label=name)
+        label.set_line_wrap(True)
+        label.set_lines(2)
+        label.set_max_width_chars(16)
+        label.set_ellipsize(3)  # Pango.EllipsizeMode.END
+        label.set_justify(Gtk.Justification.CENTER)
+        box.pack_start(image, False, False, 0)
+        box.pack_start(label, False, False, 0)
+        self.add(box)
+
+
+class Launcher(Gtk.Window):
+    OPEN_MS, CLOSE_MS, TILE_MS, STAGGER_MS = 300, 220, 160, 15
+
+    def __init__(self):
+        super().__init__(title="GVC Menu")
+        global MENU_INSTANCE
+        MENU_INSTANCE = self
+        self.scale = gvc_ui.screen_scale()
+        s = self.scale
+        self.set_default_size(1280, 800)
+        self.set_decorated(False)
+        self.set_keep_above(True)
+        self.set_skip_taskbar_hint(True)
+        self.set_type_hint(Gdk.WindowTypeHint.DIALOG)
+        self.get_style_context().add_class("gvc-menu-window")
+        self.connect("key-press-event", self.on_key)
+        self.connect("destroy", lambda *_: Gtk.main_quit())
+        self.theme = read_theme()
+        self.provider = None
+        self.closing = False
+        self.animator = gvc_ui.Animator(self)
+        self.load_css()
+        icon = icon_path()
+        if icon:
+            try:
+                self.set_icon_from_file(icon)
+            except GLib.Error:
+                pass
+
+        overlay = Gtk.Overlay()
+        self.add(overlay)
+        self.wallpaper = Wallpaper(self.theme)
+        overlay.add(self.wallpaper)
+        self.veil = Gtk.EventBox()
+        self.veil.set_visible_window(True)
+        self.veil.get_style_context().add_class("gvc-menu-veil")
+        self.veil.connect("button-press-event", lambda *_: self.close_animated())
+        overlay.add_overlay(self.veil)
+
+        stage = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        stage.get_style_context().add_class("gvc-menu-stage")
+        overlay.add_overlay(stage)
+        overlay.set_overlay_pass_through(stage, True)
+        self.stage = stage
+
+        # Topo: busca em pílula centralizada + "Alternar tema" no canto.
+        top = Gtk.Overlay()
+        top.set_margin_top(gvc_ui.px(60, s))
+        self.search = Gtk.SearchEntry()
+        self.search.get_style_context().add_class("gvc-search")
+        self.search.set_placeholder_text("Buscar aplicativos")
+        self.search.set_size_request(gvc_ui.px(520, s), -1)
+        self.search.set_halign(Gtk.Align.CENTER)
+        self.search.connect("search-changed", self.on_search)
+        top.add(self.search)
+        theme = Gtk.Button()
+        theme.get_style_context().add_class("gvc-pill")
+        theme_box = Gtk.Box(spacing=gvc_ui.px(10, s))
+        theme_box.pack_start(MoonIcon(gvc_ui.px(16, s)), False, False, 0)
+        theme_box.pack_start(Gtk.Label(label="Alternar tema"), False, False, 0)
+        theme.add(theme_box)
+        theme.set_halign(Gtk.Align.END)
+        theme.set_valign(Gtk.Align.CENTER)
+        theme.set_margin_end(gvc_ui.px(48, s))
+        theme.connect("clicked", self.toggle_theme)
+        top.add_overlay(theme)
+        stage.pack_start(top, False, False, 0)
+
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=gvc_ui.px(28, s))
+        content.set_halign(Gtk.Align.CENTER)
+        content.set_size_request(gvc_ui.px(1100, s), -1)
+        self.gvc_section, self.gvc_flow = self.make_section("APLICATIVOS GVC")
+        self.other_section, self.other_flow = self.make_section("OUTROS APLICATIVOS")
+        content.pack_start(self.gvc_section, False, False, 0)
+        content.pack_start(self.other_section, False, False, 0)
+        self.buttons = []
+        self.gvc_buttons = []
+        self.other_buttons = []
+        apps = [a for a in Gio.AppInfo.get_all()
+                if a.should_show() and (a.get_id() or "").casefold() != "gvc-menu.desktop"]
+        for app in sorted(apps, key=app_key):
+            button = AppButton(app, s)
+            button.connect("clicked", self.launch_app, app)
+            button.connect("button-press-event", self.on_app_pointer, app)
+            self.buttons.append(button)
+            identity = os.path.basename(app.get_id() or "").casefold()
+            if identity.startswith("gvc-"):
+                self.gvc_buttons.append(button)
+                self.gvc_flow.add(button)
+            else:
+                self.other_buttons.append(button)
+                self.other_flow.add(button)
+        content.set_margin_top(gvc_ui.px(52, s))
+        self.scroll = Gtk.ScrolledWindow()
+        self.scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.scroll.set_shadow_type(Gtk.ShadowType.NONE)
+        self.scroll.add(content)
+        self.scroll.get_vadjustment().connect("value-changed", self.update_dots)
+        stage.pack_start(self.scroll, True, True, 0)
+
+        self.empty = Gtk.Label(label="Nenhum aplicativo encontrado")
+        self.empty.get_style_context().add_class("muted")
+        stage.pack_start(self.empty, False, False, 0)
+        # Indicador de páginas: uma bolinha por seção (APLICATIVOS GVC / OUTROS APLICATIVOS), segue a rolagem.
+        self.dots_box = Gtk.Box(spacing=gvc_ui.px(12, s))
+        self.dots_box.set_halign(Gtk.Align.CENTER)
+        self.dots = []
+        for _ in range(2):
+            dot = Gtk.Box()
+            dot.get_style_context().add_class("gvc-dot")
+            self.dots.append(dot)
+            self.dots_box.pack_start(dot, False, False, 0)
+        stage.pack_start(self.dots_box, False, False, gvc_ui.px(8, s))
+        footer = Gtk.Label(label="Clique para abrir · botão direito para fixar na dock · Esc fecha")
+        footer.get_style_context().add_class("muted")
+        footer.set_margin_bottom(gvc_ui.px(14, s))
+        stage.pack_start(footer, False, False, 0)
+        self.show_all()
+        self.empty.hide()
+        self.update_sections()
+        self.search.grab_focus()
+        self.maximize()
+        self.armed = False
+        GLib.timeout_add(400, self.arm_focus_out)
+        self.connect("map-event", lambda *_: self.play_open())
+
+    def make_section(self, title):
+        section = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=gvc_ui.px(22, self.scale))
+        heading = Gtk.Label(label=title, xalign=0)
+        heading.get_style_context().add_class("section-title")
+        section.pack_start(heading, False, False, 0)
+        flow = Gtk.FlowBox()
+        flow.set_selection_mode(Gtk.SelectionMode.NONE)
+        flow.set_homogeneous(True)
+        flow.set_valign(Gtk.Align.START)
+        flow.set_min_children_per_line(3)
+        flow.set_max_children_per_line(6)
+        flow.set_row_spacing(gvc_ui.px(36, self.scale))
+        flow.set_column_spacing(0)
+        flow.set_filter_func(self.filter_app, None)
+        section.pack_start(flow, False, False, 0)
+        return section, flow
+
+    # ---------- movimento (só opacidade; o desfoque é um crossfade) ----------
+    def play_open(self):
+        tiles = self.buttons
+        count = max(1, len(tiles))
+        stagger = min(self.STAGGER_MS, 200.0 / count)
+        total = self.TILE_MS + stagger * count
+        self.stage.set_opacity(1.0)
+        for tile in tiles:
+            tile.set_opacity(0.0)
+
+        def tick(t):
+            self.wallpaper.set_blur(min(1.0, t * total / self.OPEN_MS))
+            now = t * total
+            for index, tile in enumerate(tiles):
+                tile.set_opacity(max(0.0, min(1.0, (now - index * stagger) / self.TILE_MS)))
+
+        self.animator.run(tick, duration=int(total), easing=gvc_ui.EASE_OUT, fade_only=True,
+                          done=lambda: [tile.set_opacity(1.0) for tile in tiles])
+        return False
+
+    def close_animated(self):
+        if self.closing:
+            return
+        self.closing = True
+
+        def tick(t):
+            self.stage.set_opacity(1.0 - t)
+            self.wallpaper.set_blur(1.0 - t)
+
+        self.animator.run(tick, duration=self.CLOSE_MS, easing=gvc_ui.EASE_IN, fade_only=True, done=self.destroy)
+
+    def update_dots(self, *_):
+        adjustment = self.scroll.get_vadjustment()
+        second = self.other_section.get_visible() and adjustment.get_value() > 1 and \
+            adjustment.get_value() >= adjustment.get_upper() - adjustment.get_page_size() - 4
+        for index, dot in enumerate(self.dots):
+            ctx = dot.get_style_context()
+            (ctx.add_class if index == (1 if second else 0) else ctx.remove_class)("active")
+
+    # Fecha ao perder o foco (clicar fora), mas só depois de a janela ganhar o foco uma vez.
+    def arm_focus_out(self):
+        self.armed = True
+        self.connect("notify::is-active", self.on_active_changed)
+        return False
+
+    def on_active_changed(self, *_):
+        if self.armed and not self.is_active() and not self.menu_open:
+            self.close_animated()
+
+    menu_open = False
+
+    def load_css(self):
+        s = self.scale
+        px = gvc_ui.px
+        light = self.theme == "light"
+        component = COMPONENT_CSS % dict(
+            font=gvc_ui.FONT_STACK, veil="rgba(255,255,255,.35)" if light else "rgba(0,0,0,.28)",
+            label="rgba(0,0,0,.62)" if light else "rgba(255,255,255,.70)",
+            tshadow="0 1px 6px rgba(255,255,255,.6)" if light else "0 1px 6px rgba(0,0,0,.6)",
+            f14=px(14, s), f15=px(15, s), f18=px(18, s), r22=px(22, s), r26=px(26, s), h44=px(44, s),
+            h52=px(52, s), p18=px(18, s), dot=px(9, s))
+        css = gvc_ui.tokens_css(self.theme) + "\n" + component
+        self.provider = gvc_ui.install_css(css, Gtk.STYLE_PROVIDER_PRIORITY_USER, self.provider)
+        Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", not light)
+
+    def toggle_theme(self, _button):
+        self.theme = "light" if self.theme == "dark" else "dark"
+        try:
+            subprocess.Popen(["gvc-theme", self.theme], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+        except OSError:
+            pass
+        self.load_css()
+        self.wallpaper.set_theme(self.theme)
+        self.wallpaper.set_blur(1.0)
+
+    def visible_buttons(self):
+        query = self.search.get_text().strip().casefold()
+        return [b for b in self.buttons if not query or query in b.search_text]
+
+    def filter_app(self, child, _data):
+        query = self.search.get_text().strip().casefold()
+        return not query or query in child.get_child().search_text
+
+    def on_search(self, _entry):
+        self.gvc_flow.invalidate_filter()
+        self.other_flow.invalidate_filter()
+        self.empty.set_visible(not self.visible_buttons())
+        self.update_sections()
+
+    def update_sections(self):
+        visible = set(self.visible_buttons())
+        gvc_visible = any(button in visible for button in self.gvc_buttons)
+        other_visible = any(button in visible for button in self.other_buttons)
+        self.gvc_section.set_visible(gvc_visible)
+        self.other_section.set_visible(other_visible)
+
+    def error(self, text):
+        self.menu_open = True
+        dialog = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.ERROR,
+                                   buttons=Gtk.ButtonsType.OK, text="Não foi possível abrir o aplicativo")
+        dialog.format_secondary_text(text)
+        dialog.run()
+        dialog.destroy()
+        self.menu_open = False
+
+    def launch_app(self, _button, app):
+        try:
+            context = Gdk.Display.get_default().get_app_launch_context()
+            launched = app.launch([], context)
+        except GLib.Error as exc:
+            self.error(str(exc))
+            return
+        if not launched:
+            self.error("O ambiente não conseguiu iniciar este aplicativo.")
+            return
+        self.close_animated()
+
+    @staticmethod
+    def app_id(app):
+        identity = os.path.basename(app.get_id() or "")
+        if identity.endswith(".desktop"):
+            identity = identity[:-8]
+        return identity if re.fullmatch(r"[A-Za-z0-9._@+-]+", identity) else ""
+
+    @staticmethod
+    def app_is_pinned(identity):
+        try:
+            with open(PINNED_FILE, encoding="utf-8") as handle:
+                return identity in {ln.strip() for ln in handle if ln.strip() and not ln.lstrip().startswith("#")}
+        except OSError:
+            return False
+
+    def on_app_pointer(self, _button, event, app):
+        if event.button != 3:
+            return False
+        identity = self.app_id(app)
+        if not identity:
+            return True
+        menu = Gtk.Menu()
+        open_item = Gtk.MenuItem(label="Abrir aplicativo")
+        open_item.connect("activate", self.launch_app, app)
+        menu.append(open_item)
+        location = Gtk.MenuItem(label="Ver local do aplicativo")
+        location.connect("activate", self.run_dock_action, "location", identity)
+        menu.append(location)
+        menu.append(Gtk.SeparatorMenuItem())
+        label = "Desafixar da dock" if self.app_is_pinned(identity) else "Fixar na dock"
+        pin = Gtk.MenuItem(label=label)
+        pin.connect("activate", self.run_dock_action, "toggle", identity)
+        menu.append(pin)
+        menu.connect("deactivate", lambda *_: setattr(self, "menu_open", False))
+        self.menu_open = True
+        menu.show_all()
+        menu.popup_at_pointer(event)
+        return True
+
+    @staticmethod
+    def run_dock_action(_item, action, identity):
+        try:
+            subprocess.Popen(["gvc-dock", action, identity], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError:
+            pass
+
+    def on_key(self, _window, event):
+        if event.keyval == Gdk.KEY_Escape:
+            self.close_animated()
+            return True
+        if event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            focus = self.get_focus()
+            if isinstance(focus, AppButton):
+                return False  # o próprio botão trata Enter
+            matches = self.visible_buttons()
+            if matches:
+                self.launch_app(matches[0], matches[0].app_info)
+                return True
+        if event.keyval == Gdk.KEY_Down and self.get_focus() is self.search:
+            matches = self.visible_buttons()
+            if matches:
+                matches[0].grab_focus()
+                return True
+        return False
+
+
+def acquire_singleton():
+    """Trava o processo do menu e usa SIGUSR1 como pedido de toggle para a instância ativa."""
+    global LOCK_HANDLE
+    os.makedirs(os.path.dirname(LOCK_FILE), exist_ok=True)
+    handle = open(LOCK_FILE, "a+", encoding="utf-8")
+    try:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        pid = ""
+        for _ in range(10):
+            handle.seek(0)
+            pid = handle.read().strip()
+            if pid.isdigit():
+                break
+            time.sleep(0.01)
+        try:
+            if pid.isdigit():
+                os.kill(int(pid), signal.SIGUSR1)
+        except (ProcessLookupError, PermissionError):
+            pass
+        handle.close()
+        return False
+    handle.seek(0)
+    handle.truncate()
+    handle.write(f"{os.getpid()}\n")
+    handle.flush()
+    LOCK_HANDLE = handle
+    return True
+
+
+def close_from_toggle():
+    if MENU_INSTANCE is not None:
+        MENU_INSTANCE.destroy()
+    return GLib.SOURCE_REMOVE
+
+
+def main():
+    GLib.set_prgname("gvc-menu")
+    if not acquire_singleton():
+        return
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, close_from_toggle)
+    Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", read_theme() != "light")
+    Launcher()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

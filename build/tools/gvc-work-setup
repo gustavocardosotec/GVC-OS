@@ -1,0 +1,286 @@
+#!/usr/bin/env bash
+# =============================================================================
+# gvc-work-setup - instala, remove e verifica os aplicativos do GVC WORK.
+# Autor e direitos autorais: Gustavo Vicente Cardoso (GVC Dev) - https://www.instagram.com/gvc.dev/
+#
+#   gvc-work-setup install [docs|sheets|slides|pdf|notes|songs|work|all] [--no-deps]
+#   gvc-work-setup remove  [docs|sheets|slides|pdf|notes|songs|work|all]
+#   gvc-work-setup list
+#   gvc-work-setup verify  [docs|sheets|slides|pdf|notes|songs|work|all]
+#
+# Variáveis: DESTDIR (instala numa raiz alternativa, sem apt nem sudo).
+# Origem dos arquivos: /usr/share/gvc-work/payload (mesma árvore do repositório) ou o próprio repositório.
+# =============================================================================
+set -euo pipefail
+
+APPS="docs sheets slides pdf notes songs"
+ALL_TARGETS="$APPS work"
+DESTDIR="${DESTDIR:-}"
+LIB="$DESTDIR/usr/lib/gvc-work"
+PAYLOAD="$DESTDIR/usr/share/gvc-work/payload"
+BIN="$DESTDIR/usr/local/bin"
+APPDIR="$DESTDIR/usr/share/applications"
+ICONROOT="$DESTDIR/usr/share/icons/hicolor"
+PIXMAPS="$DESTDIR/usr/share/pixmaps"
+MIMEDIR="$DESTDIR/usr/share/mime/packages"
+MIMEAPPS="$DESTDIR/etc/xdg/mimeapps.list"
+ICON_THEME_DIR="$DESTDIR/usr/share/icons/GVC"
+SIZES="48 64 128 256 512"
+
+log() { printf '\e[1;33m[GVC WORK]\e[0m %s\n' "$*"; }
+die() { printf '\e[1;31m[ERRO]\e[0m %s\n' "$*" >&2; exit 1; }
+
+usage() {
+  sed -n '3,12p' "$0" | sed 's/^# \{0,1\}//'
+  exit "${1:-0}"
+}
+
+# --- Origem dos arquivos -------------------------------------------------------
+find_src() {
+  local here repo
+  here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+  repo="$(cd "$here/.." && pwd)"
+  if [ -f "$repo/apps/gvc-work/gvc_common.py" ]; then
+    SRC="$repo"
+  elif [ -f "$PAYLOAD/apps/gvc-work/gvc_common.py" ]; then
+    SRC="$PAYLOAD"
+  elif [ -f /usr/share/gvc-work/payload/apps/gvc-work/gvc_common.py ]; then
+    SRC=/usr/share/gvc-work/payload
+  else
+    die "Arquivos do GVC WORK não encontrados (payload ausente)."
+  fi
+}
+
+module_of() { if [ "$1" = work ]; then echo hub; else echo "$1"; fi; }
+
+targets_of() {
+  case "${1:-all}" in
+    all) echo "$ALL_TARGETS" ;;
+    docs|sheets|slides|pdf|notes|songs|work) echo "$1" ;;
+    *) die "Alvo inválido: $1 (use docs, sheets, slides, pdf, notes, songs, work ou all)" ;;
+  esac
+}
+
+# --- Dependências (só pacotes leves do Debian) --------------------------------
+deps_for() {
+  local t pk=""
+  for t in "$@"; do
+    case "$t" in
+      docs)   pk="$pk python3-gi python3-gi-cairo gir1.2-gtk-3.0 fonts-liberation2" ;;
+      sheets) pk="$pk python3-gi python3-gi-cairo gir1.2-gtk-3.0 python3-openpyxl fonts-liberation2" ;;
+      slides) pk="$pk python3-gi python3-gi-cairo gir1.2-gtk-3.0 fonts-liberation2" ;;
+      pdf)    pk="$pk python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-poppler-0.18" ;;
+      notes|work) pk="$pk python3-gi python3-gi-cairo gir1.2-gtk-3.0 python3-openpyxl" ;;
+      songs) pk="$pk python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-gstreamer-1.0 python3-gst-1.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good" ;;
+    esac
+  done
+  # shellcheck disable=SC2086
+  printf '%s\n' $pk | sort -u | tr '\n' ' '
+}
+
+install_deps() {
+  [ -z "$DESTDIR" ] || return 0
+  command -v apt-get >/dev/null 2>&1 || { log "apt-get não encontrado; instale as dependências manualmente."; return 0; }
+  local pk
+  pk="$(deps_for "$@")"
+  log "Instalando dependências: $pk"
+  # shellcheck disable=SC2086
+  DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $pk
+}
+
+# --- Associações MIME (padrões do sistema, marcados por app) ------------------
+mimeapps_set() {
+  local app="$1" lines tmp
+  case "$app" in
+    docs)   lines='application/x-gvcdoc=gvc-docs.desktop
+application/vnd.openxmlformats-officedocument.wordprocessingml.document=gvc-docs.desktop' ;;
+    sheets) lines='text/csv=gvc-sheets.desktop
+application/vnd.openxmlformats-officedocument.spreadsheetml.sheet=gvc-sheets.desktop' ;;
+    slides) lines='application/x-gvcslides=gvc-slides.desktop
+application/vnd.openxmlformats-officedocument.presentationml.presentation=gvc-slides.desktop' ;;
+    pdf)    lines='application/pdf=gvc-pdf.desktop' ;;
+    notes)  lines='text/plain=gvc-notes.desktop
+text/markdown=gvc-notes.desktop
+application/json=gvc-notes.desktop
+text/x-python=gvc-notes.desktop
+application/x-shellscript=gvc-notes.desktop' ;;
+    songs)  lines='audio/mpeg=gvc-songs.desktop
+audio/flac=gvc-songs.desktop
+audio/ogg=gvc-songs.desktop
+audio/wav=gvc-songs.desktop
+audio/x-wav=gvc-songs.desktop
+audio/opus=gvc-songs.desktop
+audio/x-opus+ogg=gvc-songs.desktop' ;;
+    *) return 0 ;;
+  esac
+  install -d "$(dirname "$MIMEAPPS")"
+  [ -f "$MIMEAPPS" ] || printf '[Default Applications]\n' > "$MIMEAPPS"
+  grep -q '^\[Default Applications\]' "$MIMEAPPS" || printf '[Default Applications]\n%s\n' "$(cat "$MIMEAPPS")" > "$MIMEAPPS"
+  tmp="$(mktemp)"
+  # remove o bloco antigo deste app e qualquer outra associação das mesmas chaves
+  sed "/^# gvc-work:$app begin\$/,/^# gvc-work:$app end\$/d" "$MIMEAPPS" > "$tmp"
+  while IFS= read -r l; do
+    sed -i "\\|^${l%%=*}=|d" "$tmp"
+  done <<< "$lines"
+  { printf '%s\n' "# gvc-work:$app begin"; printf '%s\n' "$lines"; printf '%s\n' "# gvc-work:$app end"; } >> "$tmp"
+  install -m 644 "$tmp" "$MIMEAPPS"
+  rm -f "$tmp"
+}
+
+mimeapps_unset() {
+  [ -f "$MIMEAPPS" ] || return 0
+  local tmp
+  tmp="$(mktemp)"
+  sed "/^# gvc-work:$1 begin\$/,/^# gvc-work:$1 end\$/d" "$MIMEAPPS" > "$tmp"
+  install -m 644 "$tmp" "$MIMEAPPS"
+  rm -f "$tmp"
+}
+
+refresh_caches() {
+  [ -z "$DESTDIR" ] || return 0
+  command -v update-mime-database >/dev/null 2>&1 && update-mime-database /usr/share/mime >/dev/null 2>&1 || true
+  command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
+  command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -f /usr/share/icons/hicolor >/dev/null 2>&1 || true
+  command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -f /usr/share/icons/GVC >/dev/null 2>&1 || true
+}
+
+# --- Instalar -------------------------------------------------------------------
+sync_payload() {
+  [ "$SRC" = "$PAYLOAD" ] && return 0
+  log "Gravando payload em ${PAYLOAD#"$DESTDIR"}"
+  rm -rf "$PAYLOAD"
+  install -d "$PAYLOAD/apps" "$PAYLOAD/assets" "$PAYLOAD/config" "$PAYLOAD/tools" "$PAYLOAD/assets/icons"
+  cp -a "$SRC/apps/gvc-work" "$PAYLOAD/apps/"
+  cp -a "$SRC/assets/work" "$PAYLOAD/assets/"
+  cp -a "$SRC/assets/icons/GVC" "$PAYLOAD/assets/icons/"
+  install -d "$PAYLOAD/config/applications"
+  cp -a "$SRC"/config/applications/gvc-{docs,sheets,slides,pdf,notes,songs,work}.desktop "$PAYLOAD/config/applications/"
+  cp -a "$SRC/config/mime" "$PAYLOAD/config/"
+  cp -a "$SRC"/tools/gvc-docs "$SRC"/tools/gvc-sheets "$SRC"/tools/gvc-slides "$SRC"/tools/gvc-pdf \
+        "$SRC"/tools/gvc-notes "$SRC"/tools/gvc-songs "$SRC"/tools/gvc-work "$SRC"/tools/gvc-work-setup \
+        "$SRC"/tools/gvc-templates "$PAYLOAD/tools/"
+  find "$PAYLOAD" -name __pycache__ -type d -prune -exec rm -rf {} +
+}
+
+install_target() {
+  local t="$1" mod s
+  mod="$(module_of "$t")"
+  install -d "$LIB" "$BIN" "$APPDIR" "$PIXMAPS"
+  if [ -d "$SRC/assets/icons/GVC" ]; then
+    install -d "$ICON_THEME_DIR"
+    cp -a "$SRC/assets/icons/GVC/." "$ICON_THEME_DIR/"
+  fi
+  install -m 644 "$SRC/apps/gvc-work/gvc_common.py" "$SRC/apps/gvc-work/gvc_ooxml.py" "$LIB/"
+  install -m 644 "$SRC/apps/gvc-work/gvc_$mod.py" "$LIB/"
+  if [ "$t" = work ]; then
+    # o hub cria arquivos nos formatos dos outros apps
+    install -m 644 "$SRC"/apps/gvc-work/gvc_docs.py "$SRC"/apps/gvc-work/gvc_slides.py "$LIB/"
+  fi
+  install -m 755 "$SRC/tools/gvc-$t" "$BIN/gvc-$t"
+  install -m 644 "$SRC/config/applications/gvc-$t.desktop" "$APPDIR/gvc-$t.desktop"
+  for s in $SIZES; do
+    install -d "$ICONROOT/${s}x${s}/apps"
+    install -m 644 "$SRC/assets/work/hicolor/${s}x${s}/apps/gvc-$t.png" "$ICONROOT/${s}x${s}/apps/gvc-$t.png"
+  done
+  install -m 644 "$SRC/assets/work/hicolor/128x128/apps/gvc-$t.png" "$PIXMAPS/gvc-$t.png"
+  case "$t" in
+    docs|slides)
+      install -d "$MIMEDIR"
+      install -m 644 "$SRC/config/mime/gvc-work.xml" "$MIMEDIR/gvc-work.xml" ;;
+  esac
+  mimeapps_set "$t"
+  log "Instalado: gvc-$t"
+}
+
+do_install() {
+  local no_deps=0 target="all" a
+  for a in "$@"; do
+    case "$a" in --no-deps) no_deps=1 ;; *) target="$a" ;; esac
+  done
+  # shellcheck disable=SC2207
+  local ts=($(targets_of "$target")) t
+  find_src
+  [ "$no_deps" -eq 1 ] || install_deps "${ts[@]}"
+  sync_payload
+  for t in "${ts[@]}"; do install_target "$t"; done
+  # arquivos do próprio instalador
+  install -m 755 "$SRC/tools/gvc-work-setup" "$BIN/gvc-work-setup"
+  if [ -f "$SRC/tools/gvc-templates" ]; then install -m 755 "$SRC/tools/gvc-templates" "$BIN/gvc-templates"; fi
+  refresh_caches
+}
+
+# --- Remover --------------------------------------------------------------------
+do_remove() {
+  # shellcheck disable=SC2207
+  local ts=($(targets_of "${1:-all}")) t s mod
+  for t in "${ts[@]}"; do
+    mod="$(module_of "$t")"
+    rm -f "$LIB/gvc_$mod.py" "$BIN/gvc-$t" "$APPDIR/gvc-$t.desktop" "$PIXMAPS/gvc-$t.png"
+    for s in $SIZES; do rm -f "$ICONROOT/${s}x${s}/apps/gvc-$t.png"; done
+    mimeapps_unset "$t"
+    log "Removido: gvc-$t"
+  done
+  # sem apps/hub restantes: remove os módulos comuns e a definição MIME
+  rm -rf "$LIB/__pycache__"
+  if ! ls "$LIB"/gvc_{docs,sheets,slides,pdf,notes,songs,hub}.py >/dev/null 2>&1; then
+    rm -f "$BIN/gvc-templates"
+    rm -f "$LIB/gvc_common.py" "$LIB/gvc_ooxml.py" "$MIMEDIR/gvc-work.xml"
+    rmdir "$LIB" 2>/dev/null || true
+    rm -rf "$ICON_THEME_DIR"
+  fi
+  # o hub depende de docs/slides apenas para criar arquivos novos; mantém os módulos se ainda existirem
+  refresh_caches
+}
+
+# --- Listar / verificar ---------------------------------------------------------
+do_list() {
+  local t state
+  printf '%-14s %s\n' "APLICATIVO" "ESTADO"
+  for t in $ALL_TARGETS; do
+    if [ -x "$BIN/gvc-$t" ] && [ -f "$APPDIR/gvc-$t.desktop" ]; then state="instalado"; else state="não instalado"; fi
+    printf '%-14s %s\n' "gvc-$t" "$state"
+  done
+}
+
+do_verify() {
+  # shellcheck disable=SC2207
+  local ts=($(targets_of "${1:-all}")) t s mod bad=0 f
+  for t in "${ts[@]}"; do
+    mod="$(module_of "$t")"
+    for f in "$BIN/gvc-$t" "$LIB/gvc_$mod.py" "$LIB/gvc_common.py" "$APPDIR/gvc-$t.desktop" "$PIXMAPS/gvc-$t.png"; do
+      [ -e "$f" ] || { printf 'FALTA: %s\n' "$f"; bad=1; }
+    done
+    for s in $SIZES; do
+      [ -e "$ICONROOT/${s}x${s}/apps/gvc-$t.png" ] || { printf 'FALTA: ícone %sx%s de gvc-%s\n' "$s" "$s" "$t"; bad=1; }
+    done
+    if [ -f "$LIB/gvc_$mod.py" ] && command -v python3 >/dev/null 2>&1; then
+      python3 -m py_compile "$LIB/gvc_$mod.py" 2>/dev/null || { printf 'ERRO de sintaxe: %s\n' "$LIB/gvc_$mod.py"; bad=1; }
+    fi
+    if [ -f "$APPDIR/gvc-$t.desktop" ] && command -v desktop-file-validate >/dev/null 2>&1; then
+      desktop-file-validate "$APPDIR/gvc-$t.desktop" || bad=1
+    fi
+  done
+  [ "$bad" -eq 0 ] && log "Verificação concluída: tudo certo." || die "Verificação encontrou problemas."
+}
+
+# --- Principal -------------------------------------------------------------------
+main() {
+  local cmd="${1:-}"
+  [ -n "$cmd" ] || usage 1
+  shift || true
+  case "$cmd" in
+    -h|--help|help) usage 0 ;;
+    list) do_list; return ;;
+    verify) do_verify "${1:-all}"; return ;;
+    install|remove) ;;
+    *) usage 1 ;;
+  esac
+  if [ -z "$DESTDIR" ] && [ "$(id -u)" -ne 0 ]; then
+    exec sudo "$(readlink -f "${BASH_SOURCE[0]}")" "$cmd" "$@"
+  fi
+  case "$cmd" in
+    install) do_install "$@" ;;
+    remove) do_remove "${1:-all}" ;;
+  esac
+}
+main "$@"

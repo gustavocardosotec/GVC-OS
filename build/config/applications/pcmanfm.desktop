@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=PCManFM (interno)
+Exec=pcmanfm
+Icon=folder
+NoDisplay=true

@@ -9,6 +9,7 @@ O GVC OS é montado por camadas. `build/build.sh` cria um Debian live, instala o
 | Pasta/arquivo | Responsabilidade | Fonte principal de configuração |
 |---|---|---|
 | `build/build.sh` | Monta o sistema live e gera a ISO | Pacotes, chroot, instalação e imagem final |
+| `gerar_iso.sh` / `executar_no_windows.bat` | Gera a ISO com um clique (Linux, WSL ou Windows) | Copia o projeto para disco Linux, chama `build/build.sh`, confere e entrega em `iso/` |
 | `build/gen-assets.sh` | Cria variações dos ícones, papéis de parede e imagens de instalação | PNGs de origem em `assets/` |
 | `build/run-vm.sh` | Inicia a ISO no QEMU | Opções de memória, CPU e firmware da VM |
 | `build/sync-dev.sh` | Sincroniza o checkout em um GVC OS de desenvolvimento | Chama `tools/gvc-dev-sync` |
