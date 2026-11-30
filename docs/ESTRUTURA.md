@@ -1,6 +1,6 @@
 # Estrutura do GVC OS
 
-Este guia apresenta o repositório para pessoas e ferramentas que vão ler ou contribuir com o GVC OS. O `CLAUDE.md` complementa estas informações com decisões de produto, regras de interface e práticas de engenharia.
+Este guia apresenta o repositório para pessoas e ferramentas que vão ler ou contribuir com o GVC OS.
 
 ## Visão geral
 
