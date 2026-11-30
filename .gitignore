@@ -2,6 +2,7 @@
 /work/
 chroot/
 staging/
+/.live-build/
 
 # Imagens geradas
 out/
