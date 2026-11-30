@@ -1,6 +1,6 @@
 [Plymouth Theme]
 Name=GVC OS
-Description=GVC OS 0.4 Aurora: logo centralizada com barra de progresso fina sobre fundo preto
+Description=Splash minimalista: logo centralizada sobre fundo preto
 ModuleName=script
 
 [script]

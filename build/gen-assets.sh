@@ -25,10 +25,7 @@ $IM "$LOGO_SRC" -alpha set -fuzz 14% -transparent "#0F1B33" "$LOGO_DIR/gvc-logo-
 for size in 512 256 128 64; do
   $IM "$LOGO_SRC" -resize "$size"x"$size" "$LOGO_DIR/gvc-logo-$size.png"
 done
-$IM "$LOGO_DIR/gvc-logo-transparent.png" -trim +repage -resize 300x300 "$PLY_DIR/logo.png"
-# Barra de progresso do boot (Aurora): trilho 230x6 e preenchimento branco, cantos de 3px
-$IM -size 230x6 xc:none -fill 'rgba(255,255,255,0.20)' -draw 'roundrectangle 0,0 229,5 3,3' "$PLY_DIR/bar-track.png"
-$IM -size 230x6 xc:none -fill white -draw 'roundrectangle 0,0 229,5 3,3' "$PLY_DIR/bar-fill.png"
+$IM "$LOGO_DIR/gvc-logo-transparent.png" -trim +repage -resize 320x320 "$PLY_DIR/logo.png"
 
 if [ -f "$WALL_SRC" ]; then
   $IM -background none "$WALL_SRC" -resize '1920x1080!' -strip "$WALL_DIR/wallpaper.png"

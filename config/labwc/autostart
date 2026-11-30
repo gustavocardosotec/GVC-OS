@@ -12,9 +12,8 @@ gvc-templates >>"$HOME/.cache/gvc-templates.log" 2>&1 || true
 # Papel de parede
 swaybg -i /usr/share/backgrounds/gvc-os/wallpaper.png -m fill >/dev/null 2>&1 &
 
-# Tela de login estilo bloqueio (sem senha). Enter/clique continua; após 8 segundos entra automaticamente.
-# Ao entrar, o gvc-welcome já inicia a barra e a dock por baixo e some com fade; a chamada abaixo é só
-# garantia (o gvc-dock tem trava de instância única).
+# Tela de boas-vindas sem senha. Enter/clique continua; após 8 segundos entra automaticamente.
+# A barra superior e a dock iniciam logo depois para não aparecerem por cima da tela inicial.
 gvc-welcome >>"$HOME/.cache/gvc-welcome.log" 2>&1 || true
 
 # Barra superior + dock inferior. O supervisor tem trava única e reinicia a Waybar se ela falhar.

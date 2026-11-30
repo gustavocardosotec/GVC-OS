@@ -94,13 +94,7 @@ install -d /usr/share/gvc-os/themes /usr/share/gvc-os/icons/apps /usr/share/icon
   /usr/share/gvc-work/payload/assets/work /usr/share/gvc-work/payload/config/applications \
   /usr/share/gvc-work/payload/tools
 cp -a "$SOURCE/config/themes/." /usr/share/gvc-os/themes/
-install -d /usr/share/fonts/opentype/gvc-os
-cp "$SOURCE"/assets/fonts/inter/*.otf "$SOURCE/assets/fonts/inter/LICENSE-Inter.txt" /usr/share/fonts/opentype/gvc-os/
-fc-cache -f >/dev/null 2>&1 || true
 find "$SOURCE/assets/icons" -maxdepth 1 -type f -name '*.png' -exec install -m 644 {} /usr/share/gvc-os/icons/ \;
-install -d /usr/share/gvc-os/icons/menubar-dark /usr/share/gvc-os/icons/menubar-light
-cp -a "$SOURCE/assets/icons/menubar-dark/." /usr/share/gvc-os/icons/menubar-dark/
-cp -a "$SOURCE/assets/icons/menubar-light/." /usr/share/gvc-os/icons/menubar-light/
 cp -a "$SOURCE/assets/icons/apps/." /usr/share/gvc-os/icons/apps/
 cp -a "$SOURCE/assets/icons/hicolor/." /usr/share/icons/hicolor/
 cp -a "$SOURCE/assets/icons/GVC/." /usr/share/icons/GVC/

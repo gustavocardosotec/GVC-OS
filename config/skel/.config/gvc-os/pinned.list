@@ -1,5 +1,10 @@
 # Atalhos GVC da dock: edite com gvc-dock add / gvc-dock remove
 gvc-explorer
+gvc-work
 gvc-docs
 gvc-sheets
-gvc-slides
+gvc-pdf
+gvc-notes
+gvc-songs
+gvc-settings
+gvc-comands

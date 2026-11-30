@@ -28,7 +28,7 @@ DEBIAN_MIRROR="${DEBIAN_MIRROR:-http://deb.debian.org/debian}"
 EXTRA_PACKAGES="${EXTRA_PACKAGES:-}"
 GVC_WORK_PREINSTALL="${GVC_WORK_PREINSTALL:-1}"
 GVC_FIRMWARE="${GVC_FIRMWARE:-0}"
-GVC_VERSION="0.4.0"
+GVC_VERSION="0.3.0"
 GVC_LIVE_USER="gvc"
 
 log()  { printf '\n\e[1;33m[GVC OS]\e[0m %s\n' "$*"; }
@@ -252,16 +252,9 @@ stage_files() {
   cp "$ROOT_DIR"/assets/logo/gvc-logo-*.png "$CHROOT_DIR/usr/share/gvc-os/"
   cp "$ROOT_DIR"/assets/icons/*.png "$CHROOT_DIR/usr/share/gvc-os/icons/"
   cp -a "$ROOT_DIR/assets/icons/apps/." "$CHROOT_DIR/usr/share/gvc-os/icons/apps/"
-  cp -a "$ROOT_DIR/assets/icons/menubar-dark" "$ROOT_DIR/assets/icons/menubar-light" "$CHROOT_DIR/usr/share/gvc-os/icons/"
   cp -a "$ROOT_DIR/assets/icons/hicolor/." "$CHROOT_DIR/usr/share/icons/hicolor/"
   cp -a "$ROOT_DIR/assets/icons/GVC/." "$CHROOT_DIR/usr/share/icons/GVC/"
-  cp -a "$ROOT_DIR"/config/themes/. "$CHROOT_DIR/usr/share/gvc-os/themes/"
-
-  # Fonte Inter hospedada localmente (OFL 1.1): o sistema não depende de internet nem de fontes externas
-  install -d "$CHROOT_DIR/usr/share/fonts/opentype/gvc-os"
-  cp "$ROOT_DIR"/assets/fonts/inter/*.otf "$ROOT_DIR/assets/fonts/inter/LICENSE-Inter.txt" \
-    "$CHROOT_DIR/usr/share/fonts/opentype/gvc-os/"
-  chroot "$CHROOT_DIR" fc-cache -f >/dev/null 2>&1 || true
+  cp "$ROOT_DIR"/config/themes/* "$CHROOT_DIR/usr/share/gvc-os/themes/"
 
   # Entradas .desktop (aparecem no wofi --show drun)
   install -d "$CHROOT_DIR/usr/share/applications"
@@ -323,40 +316,6 @@ stage_work() {
   chroot "$CHROOT_DIR" visudo -cf /etc/sudoers.d/gvc-live
 }
 
-# --- Verificações de integridade (evitam ISO que abre o menu mas não carrega o kernel) ------
-# "error: invalid magic number" no GRUB = vmlinuz inválido, truncado ou corrompido.
-verify_kernel() {
-  local k="$1" size magic
-  [ -f "$k" ] || die "Kernel não encontrado: $k"
-  size="$(stat -c %s "$k")"
-  [ "$size" -gt 3000000 ] || die "Kernel suspeito ($size bytes): $k"
-  magic="$(dd if="$k" bs=1 skip=514 count=4 2>/dev/null || true)"
-  [ "$magic" = "HdrS" ] || die "Kernel sem assinatura de boot Linux (HdrS): $k"
-}
-
-verify_iso() {
-  local tmp f
-  log "Verificando a ISO (kernel, initrd e SquashFS lidos de dentro dela)"
-  [ -s "$ISO_PATH" ] || die "ISO não foi gerada: $ISO_PATH"
-  xorriso -indev "$ISO_PATH" -report_el_torito plain >/dev/null 2>&1 || die "A ISO não passou na verificação do xorriso."
-  tmp="$(mktemp -d /var/tmp/gvc-verify.XXXXXX)"
-  xorriso -osirrox on -indev "$ISO_PATH" \
-    -extract /live/vmlinuz "$tmp/vmlinuz" \
-    -extract /live/initrd.img "$tmp/initrd.img" >/dev/null 2>&1 \
-    || { rm -rf "$tmp"; die "Não foi possível ler /live/vmlinuz e /live/initrd.img dentro da ISO."; }
-  for f in vmlinuz initrd.img; do
-    cmp -s "$tmp/$f" "$STAGING_DIR/live/$f" || { rm -rf "$tmp"; die "$f dentro da ISO difere do original (ISO corrompida)."; }
-  done
-  verify_kernel "$tmp/vmlinuz"
-  # Confere o SquashFS inteiro lido de dentro da ISO contra o original
-  xorriso -osirrox on -indev "$ISO_PATH" -extract /live/filesystem.squashfs "$tmp/filesystem.squashfs" >/dev/null 2>&1 \
-    || { rm -rf "$tmp"; die "filesystem.squashfs ausente ou ilegível na ISO."; }
-  cmp -s "$tmp/filesystem.squashfs" "$STAGING_DIR/live/filesystem.squashfs" \
-    || { rm -rf "$tmp"; die "filesystem.squashfs dentro da ISO difere do original."; }
-  rm -rf "$tmp"
-  log "ISO verificada: kernel, initrd e SquashFS íntegros"
-}
-
 # --- Etapa 5: SquashFS e ISO ---------------------------------------------------
 stage_iso() {
   log "Preparando staging da ISO"
@@ -372,11 +331,8 @@ stage_iso() {
   kernel="$(ls "$CHROOT_DIR"/boot/vmlinuz-*   | sort -V | tail -n1)"
   initrd="$(ls "$CHROOT_DIR"/boot/initrd.img-* | sort -V | tail -n1)"
   [ -f "$kernel" ] && [ -f "$initrd" ] || die "Kernel/initrd não encontrados no chroot."
-  verify_kernel "$kernel"
-  [ "$(stat -c %s "$initrd")" -gt 1000000 ] || die "initrd suspeito: $initrd"
   cp "$kernel" "$STAGING_DIR/live/vmlinuz"
   cp "$initrd" "$STAGING_DIR/live/initrd.img"
-  verify_kernel "$STAGING_DIR/live/vmlinuz"
 
   log "Gerando SquashFS (xz) - pode demorar"
   mksquashfs "$CHROOT_DIR" "$STAGING_DIR/live/filesystem.squashfs" \
@@ -408,7 +364,6 @@ GRUBCFG
   log "Gerando ISO híbrida BIOS + UEFI"
   rm -f "$ISO_PATH"
   grub-mkrescue -o "$ISO_PATH" "$STAGING_DIR" -- -volid GVC_OS
-  verify_iso
 }
 
 main() {
@@ -424,4 +379,4 @@ main() {
   log "Concluído: $ISO_PATH ($(du -h "$ISO_PATH" | cut -f1))"
   log "Teste com: ./build/run-vm.sh"
 }
-if [ "${BASH_SOURCE[0]}" = "$0" ]; then main "$@"; fi
+main "$@"

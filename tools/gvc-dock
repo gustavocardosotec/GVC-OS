@@ -23,7 +23,7 @@ PINNED="$CONF_DIR/pinned.list"
 BAR_CONF="${GVC_WAYBAR_CONFIG:-$HOME/.config/waybar/config.jsonc}"
 TEMPLATE="${GVC_WAYBAR_TEMPLATE:-/usr/share/gvc-os/waybar/config.template.jsonc}"
 ICON_DIR="${GVC_ICON_DIR:-/usr/share/gvc-os/icons}"
-DEFAULT_PINNED=(gvc-explorer gvc-docs gvc-sheets gvc-slides)
+DEFAULT_PINNED=(gvc-explorer gvc-work gvc-docs gvc-sheets gvc-pdf gvc-notes gvc-songs gvc-settings gvc-comands)
 APP_DIRS=(/usr/share/applications /usr/local/share/applications
           /var/lib/flatpak/exports/share/applications
           "$HOME/.local/share/flatpak/exports/share/applications"
@@ -93,7 +93,7 @@ generate_config() {
   ensure_pinned
   mkdir -p "$(dirname "$BAR_CONF")"
   [ -r "$TEMPLATE" ] || { echo "Template da Waybar não encontrado: $TEMPLATE" >&2; exit 1; }
-  local mbar_theme mbar_dir names="" defs="" ignores='"gvc-menu"' i=0 id f icon icon_json name_json line start_icon start_json tmp_conf
+  local names="" defs="" ignores='"gvc-menu"' i=0 id f icon icon_json name_json line start_icon start_json tmp_conf
   while IFS= read -r id || [ -n "$id" ]; do
     id="${id%%#*}"; id="${id//[[:space:]]/}"
     [ -n "$id" ] || continue
@@ -107,9 +107,6 @@ generate_config() {
     defs+="  \"image#pin$i\": { \"path\": $icon_json, \"size\": 42, \"tooltip-format\": $name_json, \"on-click\": \"gvc-dock launch $id\", \"on-click-right\": \"gvc-dock context $id\" },"$'\n'
     i=$((i + 1))
   done < "$PINNED"
-  mbar_theme="$(cat "$HOME/.config/gvc-os/theme" 2>/dev/null || echo dark)"
-  case "$mbar_theme" in light) ;; *) mbar_theme=dark ;; esac
-  mbar_dir="$ICON_DIR/menubar-$mbar_theme"
   start_icon="$(resolve_icon gvc-menu "$(desktop_file gvc-menu 2>/dev/null || printf '')")"
   [ -f "$start_icon" ] || start_icon="$ICON_DIR/start.png"
   [ -f "$start_icon" ] || start_icon="$ICON_DIR/apps.png"
@@ -122,7 +119,6 @@ generate_config() {
         line="${line//__PIN_NAMES__/$names}"
         line="${line//__START_ICON__/$start_json}"
         line="${line//__IGNORE_LIST__/$ignores}"
-        line="${line//__MBAR__/$mbar_dir}"
         printf '%s\n' "$line"
         ;;
     esac
