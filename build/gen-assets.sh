@@ -17,6 +17,8 @@ else echo "ERRO: ImageMagick não encontrado (apt install imagemagick)." >&2; ex
 fi
 [ -f "$LOGO_SRC" ] || { echo "ERRO: logo original não encontrada em $LOGO_SRC" >&2; exit 1; }
 mkdir -p "$LOGO_DIR" "$WALL_DIR" "$PLY_DIR" "$ICON_DIR" "$APP_ICON_DIR"
+WORK_ICON_DIR="$ROOT_DIR/assets/work"
+mkdir -p "$WORK_ICON_DIR"
 
 echo "[assets] logo, wallpaper e ícones"
 $IM "$LOGO_SRC" -alpha set -fuzz 14% -transparent "#0F1B33" "$LOGO_DIR/gvc-logo-transparent.png"
@@ -62,13 +64,15 @@ pcmanfm:GVC_Explorer
 gvc-settings:GVC_Settings
 gvc-menu:GVC_Menu
 imv:GVC_Images
-pavucontrol:GVC_Songs
 gvc-songs:GVC_Songs
 gvc-power:GVC_Power
 ICON_MAP
 
-for app in Docs Sheets Slides PDF Notes Work; do
-  source="$ROOT_DIR/assets/work/GVC_$app.png"
+for app in Docs Sheets Slides PDF Notes Work Songs; do
+  source="$WORK_ICON_DIR/GVC_$app.png"
+  if [ ! -f "$source" ] && [ -f "$APP_ICON_DIR/GVC_$app.png" ]; then
+    cp "$APP_ICON_DIR/GVC_$app.png" "$source"
+  fi
   [ -f "$source" ] || continue
   lower="$(printf '%s' "$app" | tr '[:upper:]' '[:lower:]')"
   for size in 48 64 128 256 512; do

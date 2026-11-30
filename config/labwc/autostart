@@ -1,4 +1,16 @@
-# GVC OS - sessão labwc: ambiente, fundo e dock
+# GVC OS - sessão labwc: ambiente, fundo, dock e barra superior.
+# Este arquivo é executado pelo labwc como shell script a cada início de sessão.
+mkdir -p "$HOME/.cache"
+
+# Ambiente para serviços D-Bus / systemd --user
 dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE >/dev/null 2>&1 &
+
+# Pastas padrão (Documentos, Música...) usadas pela barra lateral do GVC Explorer e pelo GVC Songs
+xdg-user-dirs-update >/dev/null 2>&1 &
+
+# Papel de parede
 swaybg -i /usr/share/backgrounds/gvc-os/wallpaper.png -m fill >/dev/null 2>&1 &
-gvc-dock start >/dev/null 2>&1 &
+
+# Barra superior + dock inferior. O supervisor (gvc-dock start) tem trava de instância única e
+# reinicia a Waybar se ela falhar; o log fica em ~/.cache/gvc-dock.log.
+setsid gvc-dock start >>"$HOME/.cache/gvc-dock.log" 2>&1 </dev/null &

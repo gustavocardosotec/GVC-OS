@@ -1,41 +1,70 @@
-{
-  "layer": "top",
-  "position": "bottom",
-  "height": 64,
-  "spacing": 4,
-  "margin": "0 12 8 12",
-  "exclusive": true,
-  "passthrough": false,
-  "modules-left": [],
-  "modules-center": ["image#start", __PIN_NAMES__ "wlr/taskbar"],
-  "modules-right": ["tray", "network", "pulseaudio", "battery", "cpu", "memory", "clock", "image#power"],
+[
+  {
+    "name": "menubar",
+    "layer": "top",
+    "position": "top",
+    "height": 30,
+    "spacing": 2,
+    "exclusive": true,
+    "passthrough": false,
+    "modules-left": ["custom/gvcos"],
+    "modules-center": [],
+    "modules-right": ["keyboard-state", "tray", "network", "pulseaudio", "battery", "clock", "image#power"],
 
-  "image#start": { "path": "/usr/share/gvc-os/icons/apps/GVC_Menu.png", "size": 38, "tooltip": "GVC Menu", "on-click": "gvc-menu" },
+    "custom/gvcos": { "format": "GVC OS", "tooltip": false, "on-click": "gvc-menu" },
+    "image#power": { "path": "/usr/share/gvc-os/icons/power.png", "size": 16, "tooltip": false, "on-click": "gvc-power" },
+
+    "keyboard-state": {
+      "numlock": false,
+      "capslock": true,
+      "scrolllock": true,
+      "format": { "capslock": "Caps Lock", "scrolllock": "Scroll Lock" }
+    },
+    "tray": { "icon-size": 16, "spacing": 8 },
+    "network": {
+      "format-wifi": "Wi-Fi {essid} {signalStrength}%",
+      "format-ethernet": "Ethernet",
+      "format-disconnected": "Sem rede",
+      "tooltip-format": "{ifname} {ipaddr}",
+      "on-click": "gvc-comands -e nmtui"
+    },
+    "pulseaudio": { "format": "Vol {volume}%", "format-muted": "Mudo", "tooltip": false, "on-click": "pavucontrol" },
+    "battery": {
+      "format": "Bateria {capacity}%",
+      "format-charging": "Bateria {capacity}%",
+      "format-plugged": "Bateria {capacity}%",
+      "states": { "warning": 20, "critical": 10 }
+    },
+    "clock": {
+      "locale": "pt_BR.UTF-8",
+      "format": "{:L%a %d de %b  %H:%M}",
+      "tooltip-format": "<tt>{calendar}</tt>",
+      "calendar": { "mode": "month", "format": { "today": "<span color='#78aaf5'><b>{}</b></span>" } },
+      "on-click": "gvc-settings --menu time"
+    }
+  },
+  {
+    "name": "dock",
+    "layer": "top",
+    "position": "bottom",
+    "height": 78,
+    "spacing": 2,
+    "exclusive": true,
+    "passthrough": false,
+    "modules-left": [],
+    "modules-center": ["image#start", __PIN_NAMES__ "custom/dsep", "wlr/taskbar"],
+    "modules-right": [],
+
+    "image#start": { "path": "__START_ICON__", "size": 56, "tooltip-format": "GVC Menu", "on-click": "gvc-menu" },
 __PIN_DEFS__
-  "image#power": { "path": "/usr/share/gvc-os/icons/power.png", "size": 22, "tooltip": "Energia", "on-click": "gvc-power" },
-
-  "wlr/taskbar": {
-    "format": "{icon}",
-    "icon-size": 30,
-    "tooltip-format": "{title}",
-    "on-click": "activate",
-    "on-click-middle": "close"
-  },
-  "tray": { "icon-size": 18, "spacing": 8 },
-  "clock": {
-    "format": "{:%H:%M}\n{:%d/%m/%Y}",
-    "tooltip-format": "<tt>{calendar}</tt>",
-    "calendar": { "mode": "month", "format": { "today": "<span color='#78aaf5'><b>{}</b></span>" } },
-    "on-click": "gvc-settings --menu time"
-  },
-  "battery": { "format": "bat {capacity}%", "format-charging": "carga {capacity}%", "format-plugged": "ligado {capacity}%", "states": { "warning": 20, "critical": 10 } },
-  "network": {
-    "format-wifi": "wifi {signalStrength}%",
-    "format-ethernet": "eth",
-    "format-disconnected": "offline",
-    "on-click": "gvc-comands -e nmtui"
-  },
-  "pulseaudio": { "format": "vol {volume}%", "format-muted": "mudo", "on-click": "pavucontrol" },
-  "cpu":    { "format": "cpu {usage}%",      "on-click": "gvc-comands -e gvc-settings --live hardware" },
-  "memory": { "format": "ram {percentage}%", "on-click": "gvc-comands -e gvc-settings --live hardware" }
-}
+    "custom/dsep": { "format": " ", "tooltip": false },
+    "wlr/taskbar": {
+      "format": "{icon}",
+      "icon-size": 40,
+      "tooltip-format": "{title}",
+      "on-click": "activate",
+      "on-click-middle": "close",
+      "ignore-list": [__IGNORE_LIST__]
+    }
+  }
+]

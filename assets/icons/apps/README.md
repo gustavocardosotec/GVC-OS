@@ -6,4 +6,4 @@ Recebidos: GVC_Menu.png, GVC_Explorer.png, GVC_Settings.png, GVC_COMANDS.png, GV
 
 No momento não há ícones personalizados pendentes entre os aplicativos de sistema mapeados. Ao adicionar novos aplicativos, coloque seus PNGs transparentes (ideal 512×512) aqui e registre os nomes no build.
 
-A rede e os controles da bandeja são módulos, não aplicativos. Depois de adicionar ícones, rode build/gen-assets.sh antes do build da ISO.
+A rede e os controles da bandeja são módulos, não aplicativos. O ícone GVC Songs é compartilhado pelo player da suíte e pelo atalho do mixer. Depois de adicionar ícones, rode build/gen-assets.sh antes do build da ISO.

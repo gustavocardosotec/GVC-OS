@@ -122,12 +122,13 @@ apt-get install -y --no-install-recommends \\
   linux-image-amd64 live-boot systemd-sysv dbus libpam-systemd systemd-timesyncd tzdata \\
   network-manager pipewire pipewire-pulse wireplumber pavucontrol \\
   labwc waybar foot wofi swaybg wlr-randr grim slurp wl-clipboard xkb-data dbus-user-session dbus-bin polkitd \\
-  pcmanfm gvfs udisks2 libglib2.0-bin mousepad imv \\
+  pcmanfm gvfs udisks2 libglib2.0-bin imv \\
   adwaita-icon-theme librsvg2-common shared-mime-info desktop-file-utils libgtk-3-bin gsettings-desktop-schemas xdg-utils \\
   flatpak libfuse2t64 \\
   mesa-vulkan-drivers libgl1-mesa-dri \\
   fonts-dejavu-core locales sudo ca-certificates curl nano less procps \\
   python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-poppler-0.18 python3-openpyxl fonts-liberation2 \\
+  gir1.2-gstreamer-1.0 python3-gst-1.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good \\
   iproute2 iputils-ping pciutils usbutils kmod $EXTRA_PACKAGES
 
 # Firmware não livre opcional (hardware real)
@@ -269,12 +270,12 @@ stage_files() {
     done
   }
   apply_optional_icon GVC_Images "imv*.desktop" imv "GVC Images"
-  apply_optional_icon GVC_Songs "pavucontrol*.desktop" gvc-songs "GVC Songs"
   apply_optional_icon GVC_Power "gvc-power.desktop" gvc-power
 
   # Entradas genéricas dos programas-base não aparecem no GVC Menu (o sistema usa as próprias: GVC COMANDS, GVC Explorer)
   local hide
-  for hide in foot foot-server footclient pcmanfm-desktop-pref libfm-pref-apps; do
+  for hide in foot foot-server footclient pcmanfm-desktop-pref libfm-pref-apps mousepad mousepad-settings \
+      org.xfce.mousepad-settings pavucontrol; do
     if [ -f "$CHROOT_DIR/usr/share/applications/$hide.desktop" ]; then
       # NoDisplay precisa ficar dentro de [Desktop Entry] (e não depois dos grupos [Desktop Action ...])
       grep -q '^NoDisplay=' "$CHROOT_DIR/usr/share/applications/$hide.desktop" || \

@@ -5,9 +5,11 @@ Super / Super+Espaço abrem; pressionar de novo (ou Esc, ou clicar fora) fecha.
 Autor: Gustavo Vicente Cardoso (GVC Dev) - https://www.instagram.com/gvc.dev/
 """
 import os
+import fcntl
 import re
 import signal
 import subprocess
+import time
 
 import gi
 
@@ -21,7 +23,10 @@ ICON_FILE = "/usr/share/gvc-os/icons/apps/GVC_Menu.png"
 ICON_FALLBACK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "icons", "apps", "GVC_Menu.png")
 # Apps do próprio GVC OS aparecem primeiro, nesta ordem.
 FIRST = ("gvc-explorer", "gvc-work", "gvc-docs", "gvc-sheets", "gvc-slides", "gvc-pdf", "gvc-notes",
-         "gvc-comands", "gvc-settings")
+         "gvc-songs", "gvc-comands", "gvc-settings")
+LOCK_FILE = os.path.expanduser("~/.cache/gvc-menu.lock")
+LOCK_HANDLE = None
+MENU_INSTANCE = None
 
 CSS = """
 window, .background {{ background-color: {bg}; color: {text}; border: 1px solid {line}; }}
@@ -101,6 +106,8 @@ class AppButton(Gtk.Button):
 class Launcher(Gtk.Window):
     def __init__(self):
         super().__init__(title="GVC Menu")
+        global MENU_INSTANCE
+        MENU_INSTANCE = self
         self.set_default_size(700, 560)
         self.set_resizable(False)
         self.set_decorated(False)
@@ -318,26 +325,47 @@ class Launcher(Gtk.Window):
         return False
 
 
-def toggle_existing():
-    """Se já houver um GVC Menu aberto, fecha-o e sai (Super alterna abrir/fechar)."""
-    me = os.getpid()
+def acquire_singleton():
+    """Trava o processo do menu e usa SIGUSR1 como pedido de toggle para a instância ativa."""
+    global LOCK_HANDLE
+    os.makedirs(os.path.dirname(LOCK_FILE), exist_ok=True)
+    handle = open(LOCK_FILE, "a+", encoding="utf-8")
     try:
-        out = subprocess.run(["pgrep", "-x", "gvc-menu"], capture_output=True, text=True, check=False).stdout
-    except OSError:
-        return False
-    others = [int(p) for p in out.split() if p.isdigit() and int(p) != me]
-    for pid in others:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        pid = ""
+        for _ in range(10):
+            handle.seek(0)
+            pid = handle.read().strip()
+            if pid.isdigit():
+                break
+            time.sleep(0.01)
         try:
-            os.kill(pid, signal.SIGTERM)
-        except OSError:
+            if pid.isdigit():
+                os.kill(int(pid), signal.SIGUSR1)
+        except (ProcessLookupError, PermissionError):
             pass
-    return bool(others)
+        handle.close()
+        return False
+    handle.seek(0)
+    handle.truncate()
+    handle.write(f"{os.getpid()}\n")
+    handle.flush()
+    LOCK_HANDLE = handle
+    return True
+
+
+def close_from_toggle():
+    if MENU_INSTANCE is not None:
+        MENU_INSTANCE.destroy()
+    return GLib.SOURCE_REMOVE
 
 
 def main():
     GLib.set_prgname("gvc-menu")
-    if toggle_existing():
+    if not acquire_singleton():
         return
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, close_from_toggle)
     Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", read_theme() != "light")
     Launcher()
     Gtk.main()

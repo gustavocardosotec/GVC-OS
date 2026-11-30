@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # =============================================================================
 # gvc-dock - barra inferior flutuante do GVC OS (inspiração macOS)
-# GVC Menu + apps fixados centralizados + janelas abertas, e à direita
-# bandeja, rede, volume, bateria (se existir), CPU/RAM, relógio e energia.
+# Barra superior com status do sistema e dock inferior centralizada com GVC Menu,
+# apps fixados e janelas abertas.
 #
 #   gvc-dock start      gera a configuração da Waybar e inicia a barra
 #   gvc-dock apply      regenera a configuração e reinicia a barra
@@ -23,7 +23,7 @@ PINNED="$CONF_DIR/pinned.list"
 BAR_CONF="$HOME/.config/waybar/config.jsonc"
 TEMPLATE="/usr/share/gvc-os/waybar/config.template.jsonc"
 ICON_DIR="/usr/share/gvc-os/icons"
-DEFAULT_PINNED=(gvc-explorer gvc-work gvc-docs gvc-sheets gvc-comands gvc-settings)
+DEFAULT_PINNED=(gvc-explorer gvc-work gvc-notes gvc-songs gvc-settings gvc-comands)
 APP_DIRS=(/usr/share/applications /usr/local/share/applications
           /var/lib/flatpak/exports/share/applications
           "$HOME/.local/share/flatpak/exports/share/applications"
@@ -49,6 +49,7 @@ desktop_field() { grep -m1 "^$2=" "$1" | cut -d= -f2- || true; }
 resolve_icon() {
   local id="$1" f="$2" icon base cands pick
   case "$id" in
+    gvc-menu)   printf '%s' "$ICON_DIR/apps/GVC_Menu.png"; return ;;
     gvc-comands) printf '%s' "$ICON_DIR/apps/GVC_COMANDS.png"; return ;;
     gvc-settings|gvc-config) printf '%s' "$ICON_DIR/apps/GVC_Settings.png"; return ;;
     gvc-explorer|pcmanfm) printf '%s' "$ICON_DIR/apps/GVC_Explorer.png"; return ;;
@@ -58,7 +59,7 @@ resolve_icon() {
     gvc-slides) printf '%s' "$ICON_DIR/apps/GVC_Slides.png"; return ;;
     gvc-pdf)    printf '%s' "$ICON_DIR/apps/GVC_PDF.png"; return ;;
     gvc-notes)  printf '%s' "$ICON_DIR/apps/GVC_Notes.png"; return ;;
-    pavucontrol|gvc-songs) printf '%s' "$ICON_DIR/apps/GVC_Songs.png"; return ;;
+    gvc-songs)  printf '%s' "$ICON_DIR/apps/GVC_Songs.png"; return ;;
   esac
   icon="$(desktop_field "$f" Icon)"
   if [ -n "$icon" ] && [ -f "$icon" ]; then printf '%s' "$icon"; return; fi
@@ -75,6 +76,14 @@ resolve_icon() {
   printf '%s' "$ICON_DIR/apps.png"
 }
 
+json_quote() {
+  python3 - "$1" <<'PY'
+import json
+import sys
+print(json.dumps(sys.argv[1], ensure_ascii=False))
+PY
+}
+
 ensure_pinned() {
   mkdir -p "$CONF_DIR"
   if [ ! -f "$PINNED" ]; then printf '%s\n' "${DEFAULT_PINNED[@]}" > "$PINNED"; fi
@@ -84,35 +93,46 @@ generate_config() {
   ensure_pinned
   mkdir -p "$(dirname "$BAR_CONF")"
   [ -r "$TEMPLATE" ] || { echo "Template da Waybar não encontrado: $TEMPLATE" >&2; exit 1; }
-  local names="" defs="" i=0 id f icon line
+  local names="" defs="" ignores='"gvc-menu"' i=0 id f icon icon_json name_json line start_icon start_json
   while IFS= read -r id || [ -n "$id" ]; do
     id="${id%%#*}"; id="${id//[[:space:]]/}"
     [ -n "$id" ] || continue
     [[ "$id" =~ ^[A-Za-z0-9._@+-]+$ ]] || continue
     f="$(desktop_file "$id")" || continue
     icon="$(resolve_icon "$id" "$f")"
+    [ -f "$icon" ] || icon="$ICON_DIR/apps.png"
+    icon_json="$(json_quote "$icon")"
+    name_json="$(json_quote "$(desktop_field "$f" Name)")"
     names+="\"image#pin$i\", "
-    defs+="  \"image#pin$i\": { \"path\": \"$icon\", \"size\": 34, \"on-click\": \"gio launch $f\", \"on-click-right\": \"gvc-dock context $id\" },"$'\n'
+    defs+="  \"image#pin$i\": { \"path\": $icon_json, \"size\": 42, \"tooltip-format\": $name_json, \"on-click\": \"gvc-dock launch $id\", \"on-click-right\": \"gvc-dock context $id\" },"$'\n'
     i=$((i + 1))
   done < "$PINNED"
+  start_icon="$(resolve_icon gvc-menu "$(desktop_file gvc-menu 2>/dev/null || printf '')")"
+  [ -f "$start_icon" ] || start_icon="$ICON_DIR/start.png"
+  [ -f "$start_icon" ] || start_icon="$ICON_DIR/apps.png"
+  start_json="$(json_quote "$start_icon")"
   while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in
       *__PIN_DEFS__*) printf '%s' "$defs" ;;
-      *) printf '%s\n' "${line//__PIN_NAMES__/$names}" ;;
+      *)
+        line="${line//__PIN_NAMES__/$names}"
+        line="${line//__START_ICON__/$start_json}"
+        line="${line//__IGNORE_LIST__/$ignores}"
+        printf '%s\n' "$line"
+        ;;
     esac
   done < "$TEMPLATE" > "$BAR_CONF"
 }
 
 cmd_start() {
   local runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" wayland_display="${WAYLAND_DISPLAY:-wayland-0}"
-  generate_config
   mkdir -p "$HOME/.cache"
-  for _ in {1..20}; do
-    if [ -S "$runtime_dir/$wayland_display" ]; then break; fi
-    sleep 1
-  done
-  # Keep the dock alive through transient startup or Waybar failures.
+  exec 9>"$HOME/.cache/gvc-dock.lock"
+  if ! flock -n 9; then return 0; fi
+  generate_config
+  # Espera pelo socket do compositor e recupera a Waybar após falhas transitórias.
   while true; do
+    while [ ! -S "$runtime_dir/$wayland_display" ]; do sleep 2; done
     waybar >> "$HOME/.cache/gvc-dock.log" 2>&1 || true
     sleep 2
   done
@@ -120,12 +140,8 @@ cmd_start() {
 cmd_apply() {
   generate_config
   mkdir -p "$HOME/.cache"
-  if pgrep -f '[g]vc-dock start' >/dev/null 2>&1; then
-    pkill -x waybar 2>/dev/null || true
-  else
-    pkill -x waybar 2>/dev/null || true
-    setsid "$0" start >> "$HOME/.cache/gvc-dock.log" 2>&1 </dev/null &
-  fi
+  pkill -x waybar 2>/dev/null || true
+  setsid "$0" start >> "$HOME/.cache/gvc-dock.log" 2>&1 </dev/null &
 }
 
 # Todos os aplicativos visíveis: "Nome<TAB>id"
@@ -214,6 +230,13 @@ cmd_location() {
   setsid gvc-explorer "$(dirname "$file")" >/dev/null 2>&1 </dev/null &
 }
 
+cmd_launch() {
+  local id="${1:-}" file
+  valid_app_id "$id" || { echo "ID de aplicativo inválido." >&2; return 2; }
+  file="$(desktop_file "$id")" || { echo "Aplicativo não encontrado: $id" >&2; return 1; }
+  setsid gio launch "$file" >/dev/null 2>&1 </dev/null &
+}
+
 cmd_context() {
   local id="${1:-}" file name choice action
   valid_app_id "$id" || { echo "ID de aplicativo inválido." >&2; return 2; }
@@ -246,6 +269,7 @@ cmd_menu() {
 case "${1:-}" in
   start)  cmd_start ;;
   apply)  cmd_apply ;;
+  launch) cmd_launch "${2:-}" ;;
   menu)   cmd_menu ;;
   context) cmd_context "${2:-}" ;;
   toggle) cmd_toggle_id "${2:-}" ;;

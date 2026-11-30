@@ -10,5 +10,11 @@ if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ] && [ "$(tty)" = "/dev/
   export XDG_CURRENT_DESKTOP=labwc XDG_SESSION_TYPE=wayland
   mkdir -p "$HOME/.cache"
   # Sem 'exec': se o compositor falhar, o terminal continua disponível (e o log fica em ~/.cache/labwc.log).
-  labwc >"$HOME/.cache/labwc.log" 2>&1 || echo "labwc terminou com erro; veja ~/.cache/labwc.log"
+  # Reinício rápido da sessão gráfica: "gvc-dev-sync --session" cria ~/.cache/gvc-restart-session e sai do labwc;
+  # o laço abaixo sobe o labwc de novo sem precisar de novo login.
+  while :; do
+    labwc >"$HOME/.cache/labwc.log" 2>&1 || echo "labwc terminou com erro; veja ~/.cache/labwc.log"
+    if [ -f "$HOME/.cache/gvc-restart-session" ]; then rm -f "$HOME/.cache/gvc-restart-session"; continue; fi
+    break
+  done
 fi

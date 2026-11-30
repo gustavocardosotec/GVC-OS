@@ -26,6 +26,7 @@ APPS = [
     ("pdf", "GVC PDF", "Leitor de PDF rápido: zoom, rotação e busca.", "GVC_PDF.png", None, []),
     ("notes", "GVC NOTES", "Bloco de notas para .txt, .md, .py, .sh, .json e configs.", "GVC_Notes.png", "Notas",
      [("Texto (.txt)", "txt"), ("Markdown (.md)", "md"), ("Python (.py)", "py"), ("Shell (.sh)", "sh"), ("JSON (.json)", "json")]),
+    ("songs", "GVC Songs", "Player leve para organizar e ouvir sua música.", "GVC_Songs.png", None, []),
 ]
 NEW_TYPES = [a for a in APPS if a[4]]
 
@@ -113,7 +114,7 @@ class Hub(Gtk.Window):
         titles = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         t = Gtk.Label(xalign=0)
         t.set_markup(f'<span size="x-large" weight="bold" foreground="{C.YELLOW}">GVC WORK</span>')
-        sub = Gtk.Label(label="Suíte de produtividade do GVC OS: 5 aplicativos leves e independentes.", xalign=0)
+        sub = Gtk.Label(label="Suíte do GVC OS: 6 aplicativos leves e independentes.", xalign=0)
         sub.get_style_context().add_class("gvc-muted")
         titles.pack_start(t, False, False, 0)
         titles.pack_start(sub, False, False, 0)

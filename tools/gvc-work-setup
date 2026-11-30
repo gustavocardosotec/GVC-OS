@@ -3,17 +3,17 @@
 # gvc-work-setup - instala, remove e verifica os aplicativos do GVC WORK.
 # Autor e direitos autorais: Gustavo Vicente Cardoso (GVC Dev) - https://www.instagram.com/gvc.dev/
 #
-#   gvc-work-setup install [docs|sheets|slides|pdf|notes|work|all] [--no-deps]
-#   gvc-work-setup remove  [docs|sheets|slides|pdf|notes|work|all]
+#   gvc-work-setup install [docs|sheets|slides|pdf|notes|songs|work|all] [--no-deps]
+#   gvc-work-setup remove  [docs|sheets|slides|pdf|notes|songs|work|all]
 #   gvc-work-setup list
-#   gvc-work-setup verify  [docs|sheets|slides|pdf|notes|work|all]
+#   gvc-work-setup verify  [docs|sheets|slides|pdf|notes|songs|work|all]
 #
 # Variáveis: DESTDIR (instala numa raiz alternativa, sem apt nem sudo).
 # Origem dos arquivos: /usr/share/gvc-work/payload (mesma árvore do repositório) ou o próprio repositório.
 # =============================================================================
 set -euo pipefail
 
-APPS="docs sheets slides pdf notes"
+APPS="docs sheets slides pdf notes songs"
 ALL_TARGETS="$APPS work"
 DESTDIR="${DESTDIR:-}"
 LIB="$DESTDIR/usr/lib/gvc-work"
@@ -55,8 +55,8 @@ module_of() { if [ "$1" = work ]; then echo hub; else echo "$1"; fi; }
 targets_of() {
   case "${1:-all}" in
     all) echo "$ALL_TARGETS" ;;
-    docs|sheets|slides|pdf|notes|work) echo "$1" ;;
-    *) die "Alvo inválido: $1 (use docs, sheets, slides, pdf, notes, work ou all)" ;;
+    docs|sheets|slides|pdf|notes|songs|work) echo "$1" ;;
+    *) die "Alvo inválido: $1 (use docs, sheets, slides, pdf, notes, songs, work ou all)" ;;
   esac
 }
 
@@ -70,6 +70,7 @@ deps_for() {
       slides) pk="$pk python3-gi python3-gi-cairo gir1.2-gtk-3.0 fonts-liberation2" ;;
       pdf)    pk="$pk python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-poppler-0.18" ;;
       notes|work) pk="$pk python3-gi python3-gi-cairo gir1.2-gtk-3.0 python3-openpyxl" ;;
+      songs) pk="$pk python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-gstreamer-1.0 python3-gst-1.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good" ;;
     esac
   done
   # shellcheck disable=SC2086
@@ -102,6 +103,13 @@ text/markdown=gvc-notes.desktop
 application/json=gvc-notes.desktop
 text/x-python=gvc-notes.desktop
 application/x-shellscript=gvc-notes.desktop' ;;
+    songs)  lines='audio/mpeg=gvc-songs.desktop
+audio/flac=gvc-songs.desktop
+audio/ogg=gvc-songs.desktop
+audio/wav=gvc-songs.desktop
+audio/x-wav=gvc-songs.desktop
+audio/opus=gvc-songs.desktop
+audio/x-opus+ogg=gvc-songs.desktop' ;;
     *) return 0 ;;
   esac
   install -d "$(dirname "$MIMEAPPS")"
@@ -143,10 +151,10 @@ sync_payload() {
   cp -a "$SRC/apps/gvc-work" "$PAYLOAD/apps/"
   cp -a "$SRC/assets/work" "$PAYLOAD/assets/"
   install -d "$PAYLOAD/config/applications"
-  cp -a "$SRC"/config/applications/gvc-{docs,sheets,slides,pdf,notes,work}.desktop "$PAYLOAD/config/applications/"
+  cp -a "$SRC"/config/applications/gvc-{docs,sheets,slides,pdf,notes,songs,work}.desktop "$PAYLOAD/config/applications/"
   cp -a "$SRC/config/mime" "$PAYLOAD/config/"
   cp -a "$SRC"/tools/gvc-docs "$SRC"/tools/gvc-sheets "$SRC"/tools/gvc-slides "$SRC"/tools/gvc-pdf \
-        "$SRC"/tools/gvc-notes "$SRC"/tools/gvc-work "$SRC"/tools/gvc-work-setup "$PAYLOAD/tools/"
+        "$SRC"/tools/gvc-notes "$SRC"/tools/gvc-songs "$SRC"/tools/gvc-work "$SRC"/tools/gvc-work-setup "$PAYLOAD/tools/"
   find "$PAYLOAD" -name __pycache__ -type d -prune -exec rm -rf {} +
 }
 
@@ -205,7 +213,7 @@ do_remove() {
   done
   # sem apps/hub restantes: remove os módulos comuns e a definição MIME
   rm -rf "$LIB/__pycache__"
-  if ! ls "$LIB"/gvc_{docs,sheets,slides,pdf,notes,hub}.py >/dev/null 2>&1; then
+  if ! ls "$LIB"/gvc_{docs,sheets,slides,pdf,notes,songs,hub}.py >/dev/null 2>&1; then
     rm -f "$LIB/gvc_common.py" "$LIB/gvc_ooxml.py" "$MIMEDIR/gvc-work.xml"
     rmdir "$LIB" 2>/dev/null || true
   fi
