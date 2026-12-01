@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=GVC Power
+Comment=Desligar, reiniciar, suspender ou sair
+Exec=gvc-power
+Icon=gvc-power
+Terminal=false
+Categories=System;

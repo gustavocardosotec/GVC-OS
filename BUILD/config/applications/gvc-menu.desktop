@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=GVC Menu
+Comment=Busca e abertura de aplicativos em um clique
+Exec=gvc-menu
+Icon=gvc-menu
+Terminal=false
+Categories=Utility;
+NoDisplay=true

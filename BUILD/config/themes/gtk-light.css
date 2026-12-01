@@ -1,0 +1,6 @@
+* { font-family: "Inter", sans-serif; } window, .background { background-color: #f3f5f9; color: #202735; }
+headerbar, toolbar { background-color: #fafcff; color: #202735; border-color: #e1e6ef; }
+button { background-image: none; background-color: #fff; color: #253146; border: 1px solid #dce3ee; border-radius: 12px; padding: 6px 12px; box-shadow: none; text-shadow: none; }
+button:hover { background-color: #f1f5fb; border-color: #c5d2e4; } button:active, button:checked { background-color: #e4eefc; }
+entry, spinbutton, combobox button, combobox entry { background-image: none; background-color: #fff; color: #202735; border: 1px solid #dce3ee; border-radius: 12px; box-shadow: none; min-height: 30px; }
+menu, menuitem { background-color: #fff; color: #202735; } menuitem:hover { background-color: #e7effb; color: #1d4c8b; } tooltip, tooltip * { background-color: #fff; color: #202735; }

@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+runtime="${XDG_RUNTIME_DIR:-$HOME/.cache}"
+pid_file="$runtime/gvc-idle-lock.pid"
+ready="$HOME/.config/gvc-os/lock-ready"
+settings="$HOME/.config/gvc-os/auto-lock-minutes"
+
+stop_lock() {
+  if [[ -r "$pid_file" ]]; then
+    pid="$(<"$pid_file")"
+    if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
+      kill "$pid" 2>/dev/null || true
+    fi
+    rm -f "$pid_file"
+  fi
+}
+
+start_lock() {
+  [[ -r "$ready" && "$(<"$ready")" == "$(id -un)" ]] || return 0
+  [[ -r "$settings" ]] || return 0
+  minutes="$(<"$settings")"
+  [[ "$minutes" =~ ^(5|10|15|30)$ ]] || return 0
+  command -v swayidle >/dev/null 2>&1 || return 0
+  if [[ -r "$pid_file" ]]; then
+    pid="$(<"$pid_file")"
+    if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
+      return 0
+    fi
+  fi
+  mkdir -p "$runtime"
+  swayidle -w timeout "$((minutes * 60))" gvc-lock-screen before-sleep gvc-lock-screen \
+    >/dev/null 2>&1 &
+  printf '%s\n' "$!" > "$pid_file"
+}
+
+case "${1:-start}" in
+  start) start_lock ;;
+  stop) stop_lock ;;
+  restart) stop_lock; start_lock ;;
+  *) printf 'Uso: gvc-idle-lock {start|stop|restart}\n' >&2; exit 2 ;;
+esac

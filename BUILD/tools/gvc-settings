@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# GVC Settings é o painel gráfico; gvc-config continua disponível para diagnóstico.
+SCRIPT="${GVC_SETTINGS_SCRIPT:-/usr/lib/gvc-settings/main.py}"
+if [ ! -f "$SCRIPT" ]; then
+  ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  SCRIPT="$ROOT_DIR/apps/gvc-settings/main.py"
+fi
+exec python3 "$SCRIPT" "$@"

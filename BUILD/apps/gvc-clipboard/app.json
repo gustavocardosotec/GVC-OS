@@ -1,0 +1,9 @@
+{
+  "id": "gvc-clipboard",
+  "name": "GVC Clipboard",
+  "icon": "icon.png",
+  "exec": "python3 main.py",
+  "category": "Utilitários",
+  "description": "Histórico da área de transferência com busca e favoritos",
+  "version": "1.0.0"
+}

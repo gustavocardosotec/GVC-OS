@@ -1,0 +1,9 @@
+{
+  "id": "gvc-notas-adesivas",
+  "name": "GVC Notas Adesivas",
+  "icon": "icon.png",
+  "exec": "python3 main.py",
+  "category": "Produtividade",
+  "description": "Notas flutuantes e coloridas com salvamento automático",
+  "version": "1.0.0"
+}

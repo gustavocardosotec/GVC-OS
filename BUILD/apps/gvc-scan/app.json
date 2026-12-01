@@ -1,0 +1,9 @@
+{
+  "id": "gvc-scan",
+  "name": "GVC Scan",
+  "icon": "icon.png",
+  "exec": "python3 main.py",
+  "category": "Escritório",
+  "description": "Digitalização via SANE e conversão de imagens para PDF",
+  "version": "1.0.0"
+}

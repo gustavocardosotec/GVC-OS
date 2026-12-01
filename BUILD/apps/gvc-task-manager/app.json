@@ -1,0 +1,9 @@
+{
+  "id": "gvc-task-manager",
+  "name": "GVC Task Manager",
+  "icon": "icon.png",
+  "exec": "python3 main.py",
+  "category": "Sistema",
+  "description": "Gerenciador de processos do sistema",
+  "version": "1.0.0"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "gvc-relogio",
+  "name": "GVC Relógio",
+  "icon": "icon.png",
+  "exec": "python3 main.py",
+  "category": "Utilitários",
+  "description": "Relógio mundial, alarmes, cronômetro e temporizador",
+  "version": "1.0.0"
+}

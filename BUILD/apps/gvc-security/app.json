@@ -1,0 +1,9 @@
+{
+  "id": "gvc-security",
+  "name": "GVC Security",
+  "icon": "icon.png",
+  "exec": "python3 main.py",
+  "category": "Sistema",
+  "description": "Firewall, portas abertas, permissões e auditoria",
+  "version": "1.0.0"
+}

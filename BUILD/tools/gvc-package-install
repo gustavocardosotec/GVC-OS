@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""Instala formatos Linux comuns usados por navegadores e lojas de software."""
+import os
+import re
+import shutil
+import subprocess
+import threading
+from pathlib import Path
+import sys
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import GLib, Gtk
+
+ROOT_INSTALLER = "/usr/local/bin/gvc-package-install-root"
+APP_DIR = Path.home() / "Applications"
+
+
+class PackageInstaller:
+    def __init__(self, source=None):
+        self.window = Gtk.Window(title="Instalar aplicativo")
+        self.window.set_default_size(660, 400)
+        self.window.set_border_width(22)
+        self.window.connect("destroy", Gtk.main_quit)
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.window.add(outer)
+        title = Gtk.Label(label="Instalar aplicativo Linux", xalign=0)
+        title.get_style_context().add_class("title")
+        outer.pack_start(title, False, False, 0)
+        outer.pack_start(
+            Gtk.Label(
+                label="Escolha um pacote baixado pelo Chrome ou outro navegador. "
+                      "A instalação de pacotes do sistema pedirá sua autorização.",
+                xalign=0, wrap=True,
+            ),
+            False, False, 0,
+        )
+        row = Gtk.Box(spacing=8)
+        self.path = Gtk.Entry()
+        self.path.set_placeholder_text("Arquivo .deb, .rpm, .snap, .flatpakref, .flatpak ou .AppImage")
+        if source:
+            self.path.set_text(source)
+        row.pack_start(self.path, True, True, 0)
+        choose = Gtk.Button(label="Escolher arquivo…")
+        choose.connect("clicked", self.choose_file)
+        row.pack_start(choose, False, False, 0)
+        outer.pack_start(row, False, False, 0)
+        self.log = Gtk.TextView()
+        self.log.set_editable(False)
+        self.log.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        self.log.get_buffer().set_text(
+            "Compatibilidade: .deb, Flatpak (.flatpakref/.flatpak), Snap (.snap), "
+            "RPM por conversão best-effort e AppImage. Algumas aplicações ainda "
+            "dependem do fabricante, da arquitetura ou de bibliotecas externas."
+        )
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_min_content_height(180)
+        scroll.add(self.log)
+        outer.pack_start(scroll, True, True, 0)
+        actions = Gtk.Box(spacing=8)
+        self.progress = Gtk.Spinner()
+        actions.pack_start(self.progress, False, False, 0)
+        self.status = Gtk.Label(label="", xalign=0)
+        actions.pack_start(self.status, True, True, 0)
+        self.install_button = Gtk.Button(label="Instalar")
+        self.install_button.get_style_context().add_class("suggested-action")
+        self.install_button.connect("clicked", self.install)
+        actions.pack_end(self.install_button, False, False, 0)
+        outer.pack_start(actions, False, False, 0)
+        self.window.show_all()
+        if source:
+            GLib.idle_add(self.install_button.grab_focus)
+
+    def choose_file(self, *_):
+        dialog = Gtk.FileChooserDialog(
+            title="Escolher pacote Linux", transient_for=self.window, action=Gtk.FileChooserAction.OPEN,
+        )
+        dialog.add_buttons("Cancelar", Gtk.ResponseType.CANCEL, "Abrir", Gtk.ResponseType.ACCEPT)
+        file_filter = Gtk.FileFilter()
+        file_filter.set_name("Aplicativos Linux")
+        for pattern in ("*.deb", "*.rpm", "*.snap", "*.flatpak", "*.flatpakref", "*.AppImage", "*.appimage"):
+            file_filter.add_pattern(pattern)
+        dialog.add_filter(file_filter)
+        all_files = Gtk.FileFilter()
+        all_files.set_name("Todos os arquivos")
+        all_files.add_pattern("*")
+        dialog.add_filter(all_files)
+        if dialog.run() == Gtk.ResponseType.ACCEPT:
+            self.path.set_text(dialog.get_filename())
+        dialog.destroy()
+
+    def message(self, title, body, error=False):
+        dialog = Gtk.MessageDialog(
+            transient_for=self.window, modal=True,
+            message_type=Gtk.MessageType.ERROR if error else Gtk.MessageType.INFO,
+            buttons=Gtk.ButtonsType.OK, text=title,
+        )
+        dialog.format_secondary_text(body)
+        dialog.run()
+        dialog.destroy()
+
+    def command_for(self, package):
+        suffix = package.suffix.casefold()
+        if suffix == ".deb":
+            return ["pkexec", ROOT_INSTALLER, "deb", str(package)]
+        if suffix == ".rpm":
+            return ["pkexec", ROOT_INSTALLER, "rpm", str(package)]
+        if suffix == ".snap":
+            return ["pkexec", ROOT_INSTALLER, "snap", str(package)]
+        if suffix in {".flatpak", ".flatpakref"}:
+            if not shutil.which("flatpak"):
+                raise RuntimeError("Flatpak não está instalado neste sistema.")
+            return ["flatpak", "install", "--user", "--noninteractive", "-y", str(package)]
+        if suffix == ".appimage":
+            return None
+        raise RuntimeError("Formato não reconhecido. Escolha .deb, .rpm, .snap, .flatpakref, .flatpak ou .AppImage.")
+
+    @staticmethod
+    def desktop_exec(path):
+        value = str(path).replace("\\", "\\\\").replace('"', '\\"').replace(chr(96), chr(92) + chr(96)).replace("$", "\\$")
+        return f'"{value}"'
+
+    def install_appimage(self, source):
+        APP_DIR.mkdir(parents=True, exist_ok=True)
+        clean_name = re.sub(r"[^A-Za-z0-9._+-]", "-", source.name).strip(".-") or "app.AppImage"
+        target = APP_DIR / clean_name
+        shutil.copy2(source, target)
+        target.chmod(target.stat().st_mode | 0o111)
+        applications = Path.home() / ".local/share/applications"
+        applications.mkdir(parents=True, exist_ok=True)
+        desktop = applications / f"gvc-appimage-{clean_name}.desktop"
+        display = source.stem.replace("\\", " ").replace("\n", " ")
+        desktop.write_text(
+            "[Desktop Entry]\nType=Application\n"
+            f"Name={display}\nComment=Aplicativo AppImage instalado pelo GVC OS\n"
+            f"Exec={self.desktop_exec(target)}\nIcon=application-x-executable\n"
+            "Terminal=false\nCategories=Utility;\n",
+            encoding="utf-8",
+        )
+        subprocess.run(["update-desktop-database", str(applications)], check=False)
+        return target
+
+    def install(self, *_):
+        raw = self.path.get_text().strip()
+        if not raw:
+            self.choose_file()
+            raw = self.path.get_text().strip()
+        if not raw:
+            return
+        package = Path(raw).expanduser()
+        if not package.is_file():
+            self.message("Arquivo não encontrado", str(package), True)
+            return
+        try:
+            command = self.command_for(package)
+        except RuntimeError as exc:
+            self.message("Formato não disponível", str(exc), True)
+            return
+        confirm = Gtk.MessageDialog(
+            transient_for=self.window, modal=True, message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.OK_CANCEL, text="Instalar este aplicativo?",
+        )
+        confirm.format_secondary_text(
+            f"{package.name}\n\nConfie somente em pacotes obtidos do site oficial do desenvolvedor "
+            "ou de uma loja conhecida. Pacotes .deb, .rpm e .snap podem executar ações administrativas."
+        )
+        accepted = confirm.run() == Gtk.ResponseType.OK
+        confirm.destroy()
+        if not accepted:
+            return
+        self.install_button.set_sensitive(False)
+        self.progress.start()
+        self.status.set_text("Instalando…")
+        if command is None:
+            try:
+                target = self.install_appimage(package)
+            except OSError as exc:
+                self.finish(1, str(exc))
+                return
+            self.finish(0, f"AppImage salvo em {target}")
+            return
+
+        def worker():
+            try:
+                result = subprocess.run(command, capture_output=True, text=True, timeout=1800, check=False)
+                output = (result.stdout + "\n" + result.stderr).strip()
+                GLib.idle_add(self.finish, result.returncode, output or "Processo concluído.")
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                GLib.idle_add(self.finish, 1, str(exc))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def finish(self, status, detail):
+        self.progress.stop()
+        self.install_button.set_sensitive(True)
+        self.status.set_text("Concluído" if status == 0 else "A instalação falhou")
+        self.log.get_buffer().set_text(detail[-12000:])
+        return GLib.SOURCE_REMOVE
+
+
+def main():
+    PackageInstaller(os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else None)
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

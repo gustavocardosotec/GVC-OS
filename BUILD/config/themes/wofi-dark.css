@@ -1,0 +1,4 @@
+window { margin: 0; border: 1px solid rgba(255,255,255,.14); border-radius: 22px; background-color: rgba(20,26,38,.98); color: #f4f6fb; font-family: "Inter",sans-serif; }
+#outer-box { margin: 10px; padding: 2px; } #input { margin: 8px; padding: 12px 14px; border: 1px solid rgba(255,255,255,.12); border-radius: 14px; background: #252d3c; color: #f4f6fb; }
+#input:focus { border-color: #79a9f7; } #inner-box { padding: 3px; } #scroll { margin: 0 5px 5px; }
+#entry { margin: 3px 2px; padding: 11px 12px; border-radius: 13px; color: #e9edf5; } #entry:selected { background: rgba(91,145,225,.28); color: #fff; } #img { margin-right: 10px; }

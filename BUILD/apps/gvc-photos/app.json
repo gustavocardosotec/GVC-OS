@@ -1,0 +1,9 @@
+{
+  "id": "gvc-photos",
+  "name": "GVC Photos",
+  "icon": "icon.png",
+  "exec": "python3 main.py",
+  "category": "Gráficos",
+  "description": "Galeria e visualizador de imagens com papel de parede",
+  "version": "1.0.0"
+}

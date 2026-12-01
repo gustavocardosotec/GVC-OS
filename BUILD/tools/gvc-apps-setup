@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# Instala o catálogo GVC e gera um atalho de menu por manifesto app.json.
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+APPS_DIR="$ROOT_DIR/apps"
+DESTDIR="${DESTDIR:-/}"
+export DESTDIR
+
+case "${1:-install}" in
+  install) ;;
+  -h|--help)
+    echo "Uso: DESTDIR=/raiz/de/teste gvc-apps-setup install"
+    exit 0
+    ;;
+  *)
+    echo "Uso: gvc-apps-setup install" >&2
+    exit 2
+    ;;
+esac
+
+python3 - "$APPS_DIR" <<'PY'
+import json
+import os
+import re
+import shutil
+import sys
+from pathlib import Path
+
+source_root = Path(sys.argv[1]).resolve()
+destdir = Path(os.environ.get("DESTDIR", "/")).resolve()
+app_root = destdir / "opt/gvc/apps"
+desktop_root = destdir / "usr/share/applications"
+icon_root = destdir / "usr/share/icons/hicolor/512x512/apps"
+current_ids = set()
+
+desktop_categories = {
+    "Acessibilidade": "Utility;Accessibility;",
+    "Escritório": "Office;",
+    "Gráficos": "Graphics;",
+    "Internet": "Network;",
+    "Multimídia": "AudioVideo;",
+    "Produtividade": "Office;",
+    "Segurança": "System;",
+    "Sistema": "System;",
+    "Utilitários": "Utility;",
+}
+
+def field(value):
+    return str(value or "").replace("\\", "\\\\").replace("\r", " ").replace("\n", " ")
+
+app_root.mkdir(parents=True, exist_ok=True)
+desktop_root.mkdir(parents=True, exist_ok=True)
+icon_root.mkdir(parents=True, exist_ok=True)
+
+for manifest_path in sorted(source_root.glob("gvc-*/app.json")):
+    app_dir = manifest_path.parent
+    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    app_id = data.get("id")
+    if not isinstance(app_id, str) or not re.fullmatch(r"gvc-[a-z0-9-]+", app_id):
+        raise SystemExit(f"ID inválido no manifesto: {manifest_path}")
+    if app_id != app_dir.name:
+        raise SystemExit(f"ID não corresponde à pasta: {manifest_path}")
+
+    icon_name = data.get("icon", "icon.png")
+    icon_file = (app_dir / icon_name).resolve()
+    if app_dir.resolve() not in icon_file.parents or not icon_file.is_file():
+        raise SystemExit(f"Ícone inválido ou ausente: {manifest_path}")
+
+    target_dir = app_root / app_id
+    shutil.copytree(
+        app_dir,
+        target_dir,
+        dirs_exist_ok=True,
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+    )
+    shutil.copy2(icon_file, icon_root / f"{app_id}.png")
+
+    category = field(data.get("category", "Utilitários"))
+    name = field(data.get("name", app_id))
+    description = field(data.get("description", "Aplicativo GVC"))
+    mapped_category = desktop_categories.get(category, "Utility;")
+    no_display = app_id in {"gvc-network", "gvc-security"}
+    lines = [
+        "[Desktop Entry]",
+        "Type=Application",
+        f"Name={name}",
+        f"GenericName={category}",
+        f"Comment={description}",
+        f"Exec=gvc-app {app_id} %U",
+        f"TryExec=gvc-app",
+        f"Icon={app_id}",
+        f"Categories={mapped_category}",
+        f"Keywords=GVC;{category};",
+        "Terminal=false",
+        "StartupNotify=true",
+        f"X-GVC-AppId={app_id}",
+        f"X-GVC-Category={category}",
+        f"X-GVC-Version={field(data.get('version', ''))}",
+    ]
+    if no_display:
+        lines.append("NoDisplay=true")
+    (desktop_root / f"{app_id}.desktop").write_text(
+        "\n".join(lines) + "\n", encoding="utf-8"
+    )
+    current_ids.add(app_id)
+
+version_file = source_root / "version.json"
+if version_file.is_file():
+    target = destdir / "opt/gvc/version.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(version_file, target)
+
+print(f"Instalados {len(current_ids)} aplicativos GVC em {app_root}")
+PY

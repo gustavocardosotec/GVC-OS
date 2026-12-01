@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ready="$HOME/.config/gvc-os/lock-ready"
+username="$(id -un)"
+if [[ ! -r "$ready" || "$(<"$ready")" != "$username" ]]; then
+  exec gvc-settings --lock-setup
+fi
+
+if ! command -v swaylock >/dev/null 2>&1; then
+  printf 'O bloqueio de tela não está instalado.\n' >&2
+  exit 1
+fi
+exec swaylock --color 080c12

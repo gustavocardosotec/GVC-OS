@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Lança um aplicativo do catálogo GVC por identificador.
+set -euo pipefail
+
+usage() {
+  echo "Uso: gvc-app gvc-<aplicativo> [arquivo ...]" >&2
+}
+
+app_id="${1:-}"
+if [[ ! "$app_id" =~ ^gvc-[a-z0-9-]+$ ]]; then
+  usage
+  exit 2
+fi
+shift
+
+app_root="${GVC_APP_ROOT:-/opt/gvc/apps}"
+app_dir="$app_root/$app_id"
+if [ ! -f "$app_dir/main.py" ]; then
+  repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  app_dir="$repo_root/apps/$app_id"
+fi
+if [ ! -f "$app_dir/main.py" ]; then
+  echo "Aplicativo GVC não encontrado: $app_id" >&2
+  exit 1
+fi
+
+cd "$app_dir"
+exec python3 "$app_dir/main.py" "$@"

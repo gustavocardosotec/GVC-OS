@@ -1,0 +1,9 @@
+{
+  "id": "gvc-agenda",
+  "name": "GVC Agenda",
+  "icon": "icon.png",
+  "exec": "python3 main.py",
+  "category": "Produtividade",
+  "description": "Calendário mensal/semanal com compromissos e lembretes",
+  "version": "1.0.0"
+}

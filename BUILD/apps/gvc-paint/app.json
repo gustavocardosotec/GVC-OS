@@ -1,0 +1,9 @@
+{
+  "id": "gvc-paint",
+  "name": "GVC Paint",
+  "icon": "icon.png",
+  "exec": "python3 main.py",
+  "category": "Gráficos",
+  "description": "Desenho e anotação rápida com salvar em PNG/JPG",
+  "version": "1.0.0"
+}

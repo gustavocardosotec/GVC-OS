@@ -1,0 +1,9 @@
+{
+  "id": "gvc-app-store",
+  "name": "GVC App Store",
+  "icon": "icon.png",
+  "exec": "python3 main.py",
+  "category": "Sistema",
+  "description": "Instalador de apps via apt/Flatpak e atualizações do GVC OS",
+  "version": "1.0.0"
+}

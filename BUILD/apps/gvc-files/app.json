@@ -1,0 +1,9 @@
+{
+  "id": "gvc-files",
+  "name": "GVC Arquivos",
+  "icon": "icon.png",
+  "exec": "python3 main.py",
+  "category": "Utilitários",
+  "description": "Compactador e extrator visual: zip, tar.gz, 7z e rar",
+  "version": "1.0.0"
+}

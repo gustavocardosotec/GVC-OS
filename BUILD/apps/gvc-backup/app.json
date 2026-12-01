@@ -1,0 +1,9 @@
+{
+  "id": "gvc-backup",
+  "name": "GVC Backup",
+  "icon": "icon.png",
+  "exec": "python3 main.py",
+  "category": "Sistema",
+  "description": "Backup incremental de pastas do /home com rsync",
+  "version": "1.0.0"
+}

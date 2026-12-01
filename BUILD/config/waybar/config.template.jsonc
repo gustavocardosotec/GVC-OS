@@ -1,0 +1,73 @@
+[
+  {
+    "name": "menubar",
+    "layer": "top",
+    "position": "top",
+    "height": 34,
+    "spacing": 2,
+    "exclusive": true,
+    "passthrough": false,
+    "modules-left": ["custom/gvcos"],
+    "modules-center": [],
+    "modules-right": ["keyboard-state", "tray", "network", "pulseaudio", "custom/battery", "clock", "image#power"],
+
+    "custom/gvcos": { "format": "GVC OS", "tooltip": false, "on-click": "gvc-menu" },
+    "image#power": { "path": "/usr/share/gvc-os/icons/power.png", "size": 16, "tooltip": false, "on-click": "gvc-power" },
+
+    "keyboard-state": {
+      "numlock": false,
+      "capslock": true,
+      "scrolllock": true,
+      "format": { "capslock": "Caps Lock", "scrolllock": "Scroll Lock" }
+    },
+    "tray": { "icon-size": 16, "spacing": 8 },
+    "network": {
+      "format-wifi": "Wi-Fi {essid} {signalStrength}%",
+      "format-ethernet": "Ethernet",
+      "format-disconnected": "Sem rede",
+      "tooltip-format": "{ifname} {ipaddr}",
+      "on-click": "gvc-comands -e nmtui"
+    },
+    "pulseaudio": { "format": "Vol {volume}%", "format-muted": "Mudo", "tooltip": false, "on-click": "pavucontrol" },
+    "custom/battery": {
+      "exec": "gvc-battery",
+      "return-type": "json",
+      "format": "Bateria {text}",
+      "tooltip": true,
+      "tooltip-format": "{tooltip}",
+      "interval": 30,
+      "on-click": "gvc-settings --menu power"
+    },
+    "clock": {
+      "locale": "pt_BR.UTF-8",
+      "format": "{:L%a %d de %b  %H:%M}",
+      "tooltip-format": "<tt>{calendar}</tt>",
+      "calendar": { "mode": "month", "format": { "today": "<span color='#78aaf5'><b>{}</b></span>" } },
+      "on-click": "gvc-settings --menu time"
+    }
+  },
+  {
+    "name": "dock",
+    "layer": "top",
+    "position": "bottom",
+    "height": 90,
+    "spacing": 2,
+    "exclusive": false,
+    "passthrough": false,
+    "modules-left": [],
+    "modules-center": ["image#start", __PIN_NAMES__ "custom/dsep", "wlr/taskbar"],
+    "modules-right": [],
+
+    "image#start": { "path": __START_ICON__, "size": 62, "tooltip-format": "GVC Menu", "on-click": "gvc-menu" },
+__PIN_DEFS__
+    "custom/dsep": { "format": " ", "tooltip": false },
+    "wlr/taskbar": {
+      "format": "{icon}",
+      "icon-size": 46,
+      "tooltip-format": "{title}",
+      "on-click": "activate",
+      "on-click-middle": "close",
+      "ignore-list": [__IGNORE_LIST__]
+    }
+  }
+]

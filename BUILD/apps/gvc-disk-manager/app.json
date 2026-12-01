@@ -1,0 +1,9 @@
+{
+  "id": "gvc-disk-manager",
+  "name": "GVC Disk Manager",
+  "icon": "icon.png",
+  "exec": "python3 main.py",
+  "category": "Sistema",
+  "description": "Discos, partições, espaço e montagem segura de USB",
+  "version": "1.0.0"
+}

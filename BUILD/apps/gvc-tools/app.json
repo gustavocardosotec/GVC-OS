@@ -1,0 +1,9 @@
+{
+  "id": "gvc-tools",
+  "name": "GVC Tools",
+  "icon": "icon.png",
+  "exec": "python3 main.py",
+  "category": "Utilitários",
+  "description": "QR Code, seletor de cor, contador, UUID/Hash e calculadora elétrica",
+  "version": "1.0.0"
+}

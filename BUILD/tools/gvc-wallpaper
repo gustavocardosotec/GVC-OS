@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Escolhe e aplica o papel de parede persistente do usuário.
+set -euo pipefail
+
+CONFIG_DIR="$HOME/.config/gvc-os"
+WALLPAPER_FILE="$CONFIG_DIR/wallpaper"
+DEFAULT_WALLPAPER="/usr/share/backgrounds/gvc-os/wallpaper.png"
+
+if [ "${1:-}" = "start" ]; then
+  if [ -r "$WALLPAPER_FILE" ]; then
+    WALLPAPER="$(cat "$WALLPAPER_FILE")"
+  else
+    WALLPAPER="$DEFAULT_WALLPAPER"
+  fi
+else
+  WALLPAPER="${1:-}"
+  [ -n "$WALLPAPER" ] || { echo "Uso: gvc-wallpaper <imagem>|start" >&2; exit 2; }
+  [ -f "$WALLPAPER" ] || { echo "Imagem não encontrada: $WALLPAPER" >&2; exit 1; }
+  mkdir -p "$CONFIG_DIR"
+  printf '%s\n' "$WALLPAPER" > "$WALLPAPER_FILE"
+fi
+
+[ -f "$WALLPAPER" ] || WALLPAPER="$DEFAULT_WALLPAPER"
+[ -f "$WALLPAPER" ] || exit 0
+pkill -x swaybg 2>/dev/null || true
+setsid swaybg -i "$WALLPAPER" -m fill >/dev/null 2>&1 </dev/null &

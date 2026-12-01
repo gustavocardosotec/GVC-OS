@@ -1,0 +1,41 @@
+# GVC OS Aurora: logo em fundo preto e progresso real do boot.
+Window.SetBackgroundTopColor(0.008, 0.012, 0.020);
+Window.SetBackgroundBottomColor(0.008, 0.012, 0.020);
+
+logo.image = Image("logo.png");
+logo.sprite = Sprite(logo.image);
+logo.x = Window.GetWidth() / 2 - logo.image.GetWidth() / 2;
+logo.y = Window.GetHeight() * 0.43 - logo.image.GetHeight() / 2;
+logo.sprite.SetPosition(logo.x, logo.y, 10);
+logo.sprite.SetOpacity(1.0);
+
+# Trilha e preenchimento são pequenos PNGs locais, escalados para cada tela.
+bar.track_image = Image("progress-track.png");
+bar.fill_original = Image("progress-fill.png");
+bar.width = Math.Int(Math.Min(360, Math.Max(220, Window.GetWidth() * 0.18)));
+bar.scale = bar.width / bar.track_image.GetWidth();
+bar.track_image = bar.track_image.Scale(bar.width, Math.Int(Math.Max(4, bar.track_image.GetHeight() * bar.scale)));
+bar.fill_original = bar.fill_original.Scale(bar.width, Math.Int(Math.Max(4, bar.fill_original.GetHeight() * bar.scale)));
+bar.x = Window.GetWidth() / 2 - bar.width / 2;
+bar.y = Window.GetHeight() * 0.66;
+bar.track = Sprite(bar.track_image);
+bar.track.SetPosition(bar.x, bar.y, 1);
+bar.fill = Sprite();
+bar.fill.SetPosition(bar.x, bar.y, 2);
+bar.fill.SetOpacity(0.0);
+
+fun progress_callback (duration, progress)
+{
+    if (progress < 0) { progress = 0; }
+    if (progress > 1) { progress = 1; }
+    bar.fill_width = Math.Max(1, Math.Int(bar.width * progress));
+    bar.fill_image = bar.fill_original.Scale(bar.fill_width, bar.fill_original.GetHeight());
+    bar.fill.SetImage(bar.fill_image);
+    if (progress > 0) {
+        bar.fill.SetOpacity(1.0);
+    } else {
+        bar.fill.SetOpacity(0.0);
+    }
+}
+
+Plymouth.SetBootProgressFunction(progress_callback);

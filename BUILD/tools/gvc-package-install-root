@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Backend privilegiado: valida o arquivo e usa os instaladores nativos.
+set -euo pipefail
+kind="${1:-}"
+package="${2:-}"
+[ -n "$package" ] && [ -f "$package" ] || { echo "Arquivo de pacote inválido." >&2; exit 2; }
+case "$kind" in
+  deb)
+    [[ "$package" == *.deb ]] || { echo "Esperado um arquivo .deb." >&2; exit 2; }
+    dpkg-deb --info "$package" >/dev/null
+    if ! dpkg --install "$package"; then
+      apt-get update
+      apt-get install --fix-broken --yes
+      dpkg-query -W -f='${Status}\n' "$(dpkg-deb -f "$package" Package)" | grep -qx 'install ok installed'
+    fi
+    ;;
+  rpm)
+    [[ "$package" == *.rpm ]] || { echo "Esperado um arquivo .rpm." >&2; exit 2; }
+    command -v alien >/dev/null 2>&1 || { echo "Conversor RPM indisponível." >&2; exit 1; }
+    alien --install "$package"
+    ;;
+  snap)
+    [[ "$package" == *.snap ]] || { echo "Esperado um arquivo .snap." >&2; exit 2; }
+    command -v snap >/dev/null 2>&1 || { echo "Snap não está instalado." >&2; exit 1; }
+    snap install --dangerous "$package"
+    ;;
+  *)
+    echo "Formato não suportado." >&2
+    exit 2
+    ;;
+esac

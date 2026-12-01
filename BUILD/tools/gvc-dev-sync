@@ -1,0 +1,190 @@
+#!/usr/bin/env bash
+# Aplica fontes do checkout atual a uma instalação GVC OS de desenvolvimento.
+set -euo pipefail
+
+SOURCE=""
+RESTART_SESSION=0
+usage() {
+  cat <<'EOF'
+Uso: sudo gvc-dev-sync --source /caminho/do/gvc-os [--session]
+Atualiza scripts, o catálogo GVC, GVC Settings, ícones, atalhos e configurações sem gerar ISO.
+Use --session para reiniciar o labwc e carregar rc.xml/autostart.
+EOF
+}
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --source) [ "$#" -ge 2 ] || { usage >&2; exit 2; }; SOURCE="$2"; shift 2 ;;
+    --session) RESTART_SESSION=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+  esac
+done
+[ "$(id -u)" -eq 0 ] || { echo "Execute com sudo para atualizar os arquivos do sistema." >&2; exit 1; }
+[ -n "$SOURCE" ] || { usage >&2; exit 2; }
+SOURCE="$(cd "$SOURCE" && pwd)"
+for required in build/build.sh tools/gvc-dock tools/gvc-work-setup tools/gvc-songs tools/gvc-theme \
+    tools/gvc-app tools/gvc-apps-setup tools/gvc-wallpaper tools/gvc-settings \
+    tools/gvc-battery tools/gvc-templates tools/gvc-welcome \
+    config/skel/.profile config/labwc/rc.xml config/labwc/environment config/labwc/autostart \
+    config/waybar/config.template.jsonc config/waybar/style.css \
+    config/skel/.config/pcmanfm/gvc-explorer/pcmanfm.conf \
+    config/themes/waybar-dark.css config/themes/waybar-light.css \
+    config/themes/wofi-dark.css config/themes/wofi-light.css \
+    config/themes/gtk-dark.css config/themes/gtk-light.css \
+    config/themes/foot-dark.ini config/themes/foot-light.ini \
+    config/themes/labwc-dark.themerc config/themes/labwc-light.themerc \
+    config/applications/gvc-songs.desktop apps/gvc-work/gvc_common.py apps/gvc-work/gvc_songs.py \
+    apps/gvc-settings/main.py apps/gvc-files/app.json apps/gvc-files/main.py apps/version.json \
+    assets/icons/apps/GVC_Songs.png assets/icons/GVC/index.theme assets/work/GVC_Songs.png; do
+  [ -f "$SOURCE/$required" ] || { echo "Checkout GVC OS inválido: falta $required" >&2; exit 1; }
+done
+for required_dir in config/themes config/applications assets/icons assets/icons/apps assets/icons/hicolor \
+    apps/gvc-work apps/gvc-settings; do
+  [ -d "$SOURCE/$required_dir" ] || { echo "Checkout GVC OS inválido: falta $required_dir/" >&2; exit 1; }
+done
+for size in 48 64 128 256 512; do
+  icon="assets/work/hicolor/${size}x${size}/apps/gvc-songs.png"
+  [ -f "$SOURCE/$icon" ] || { echo "Checkout GVC OS inválido: falta $icon" >&2; exit 1; }
+done
+missing_packages=()
+for package in python3-gst-1.0 gir1.2-gstreamer-1.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+    python3-tk python3-pil python3-cryptography python3-qrcode rsync alsa-utils ffmpeg mpv \
+    7zip unrar-free xdotool xclip feh sane-utils ufw bluez lxqt-policykit \
+    nm-connection-editor cups system-config-printer ipp-usb avahi-daemon swaylock swayidle; do
+  status="$(dpkg-query -W -f='${db:Status-Abbrev}' "$package" 2>/dev/null || true)"
+  case "$status" in ii*) ;; *) missing_packages+=("$package") ;; esac
+done
+if [ "${#missing_packages[@]}" -gt 0 ]; then
+  echo "GVC Songs precisa destas dependências antes da sincronização: ${missing_packages[*]}" >&2
+  echo "Instale uma vez com: sudo apt install ${missing_packages[*]}" >&2
+  exit 1
+fi
+
+REAL_USER="${SUDO_USER:-$(id -un)}"
+USER_ENTRY="$(getent passwd "$REAL_USER" || true)"
+[ -n "$USER_ENTRY" ] || { echo "Não localizei o usuário da sessão ($REAL_USER)." >&2; exit 1; }
+REAL_UID="$(printf '%s' "$USER_ENTRY" | cut -d: -f3)"
+REAL_HOME="$(printf '%s' "$USER_ENTRY" | cut -d: -f6)"
+STAMP="$(date +%Y%m%d-%H%M%S)"
+BACKUP="$REAL_HOME/.cache/gvc-dev-sync-backups/$STAMP"
+
+backup_if_changed() {
+  local source_file="$1" target_file="$2" relative="$3"
+  if [ -f "$target_file" ] && ! cmp -s "$source_file" "$target_file"; then
+    install -D -m 600 "$target_file" "$BACKUP/$relative"
+  fi
+}
+
+echo "Aplicando fontes de $SOURCE"
+backup_if_changed "$SOURCE/config/skel/.profile" "$REAL_HOME/.profile" ".profile"
+install -m 644 "$SOURCE/config/skel/.profile" "$REAL_HOME/.profile"
+for rel in rc.xml environment autostart; do
+  target="$REAL_HOME/.config/labwc/$rel"
+  backup_if_changed "$SOURCE/config/labwc/$rel" "$target" ".config/labwc/$rel"
+  install -D -m 644 "$SOURCE/config/labwc/$rel" "$target"
+done
+backup_if_changed "$SOURCE/config/waybar/style.css" "$REAL_HOME/.config/waybar/style.css" ".config/waybar/style.css"
+install -D -m 644 "$SOURCE/config/waybar/style.css" "$REAL_HOME/.config/waybar/style.css"
+backup_if_changed "$SOURCE/config/skel/.config/pcmanfm/gvc-explorer/pcmanfm.conf" \
+  "$REAL_HOME/.config/pcmanfm/gvc-explorer/pcmanfm.conf" ".config/pcmanfm/gvc-explorer/pcmanfm.conf"
+install -D -m 644 "$SOURCE/config/skel/.config/pcmanfm/gvc-explorer/pcmanfm.conf" \
+  "$REAL_HOME/.config/pcmanfm/gvc-explorer/pcmanfm.conf"
+backup_if_changed "$SOURCE/config/skel/.config/libfm/libfm.conf" \
+  "$REAL_HOME/.config/libfm/libfm.conf" ".config/libfm/libfm.conf"
+install -D -m 644 "$SOURCE/config/skel/.config/libfm/libfm.conf" "$REAL_HOME/.config/libfm/libfm.conf"
+
+install -D -m 644 "$SOURCE/config/waybar/config.template.jsonc" /usr/share/gvc-os/waybar/config.template.jsonc
+install -d /usr/share/gvc-os/themes /usr/share/gvc-os/icons/apps /usr/share/icons/hicolor \
+  /usr/share/icons/GVC /usr/share/applications /usr/lib/gvc-work /usr/share/gvc-work/payload/apps/gvc-work \
+  /usr/lib/gvc-settings /usr/share/gvc-work/payload/assets/work /usr/share/gvc-work/payload/config/applications \
+  /usr/share/gvc-work/payload/tools
+cp -a "$SOURCE/config/themes/." /usr/share/gvc-os/themes/
+find "$SOURCE/assets/icons" -maxdepth 1 -type f -name '*.png' -exec install -m 644 {} /usr/share/gvc-os/icons/ \;
+cp -a "$SOURCE/assets/icons/apps/." /usr/share/gvc-os/icons/apps/
+cp -a "$SOURCE/assets/icons/hicolor/." /usr/share/icons/hicolor/
+cp -a "$SOURCE/assets/icons/GVC/." /usr/share/icons/GVC/
+if [ -f "$SOURCE/assets/wallpaper/wallpaper.png" ]; then
+  install -D -m 644 "$SOURCE/assets/wallpaper/wallpaper.png" /usr/share/backgrounds/gvc-os/wallpaper.png
+fi
+
+for tool in "$SOURCE"/tools/*; do
+  [ -f "$tool" ] || continue
+  install -m 755 "$tool" "/usr/local/bin/$(basename "$tool")"
+done
+for app_source in "$SOURCE"/apps/gvc-work/*.py; do
+  [ -f "$app_source" ] || continue
+  install -m 644 "$app_source" "/usr/lib/gvc-work/$(basename "$app_source")"
+  install -m 644 "$app_source" "/usr/share/gvc-work/payload/apps/gvc-work/$(basename "$app_source")"
+done
+install -m 644 "$SOURCE/apps/gvc-settings/main.py" /usr/lib/gvc-settings/main.py
+DESTDIR=/ bash "$SOURCE/tools/gvc-apps-setup" install
+for desktop in "$SOURCE"/config/applications/*.desktop; do
+  [ -f "$desktop" ] || continue
+  install -m 644 "$desktop" "/usr/share/applications/$(basename "$desktop")"
+done
+
+# Atualiza apenas os ícones do GVC Songs no payload e conserva os demais ícones da suíte.
+for item in GVC_Songs.png hicolor/48x48/apps/gvc-songs.png hicolor/64x64/apps/gvc-songs.png \
+    hicolor/128x128/apps/gvc-songs.png hicolor/256x256/apps/gvc-songs.png hicolor/512x512/apps/gvc-songs.png; do
+  install -D -m 644 "$SOURCE/assets/work/$item" "/usr/share/gvc-work/payload/assets/work/$item"
+done
+install -d /usr/share/gvc-work/payload/assets/icons/GVC
+cp -a "$SOURCE/assets/icons/GVC/." /usr/share/gvc-work/payload/assets/icons/GVC/
+install -m 644 "$SOURCE/config/applications/gvc-songs.desktop" \
+  /usr/share/gvc-work/payload/config/applications/gvc-songs.desktop
+install -m 755 "$SOURCE/tools/gvc-songs" "$SOURCE/tools/gvc-work-setup" "$SOURCE/tools/gvc-templates" \
+  /usr/share/gvc-work/payload/tools/
+
+# O payload existente é mesclado sem apagar ícones de outros aplicativos da suíte.
+/usr/local/bin/gvc-work-setup install songs --no-deps
+runuser -u "$REAL_USER" -- env HOME="$REAL_HOME" PATH="/usr/local/bin:/usr/bin:/bin" \
+  gvc-templates >/dev/null 2>&1 || true
+for desktop in pavucontrol mousepad mousepad-settings org.xfce.mousepad-settings; do
+  target="/usr/share/applications/$desktop.desktop"
+  if [ -f "$target" ]; then
+    if grep -q '^NoDisplay=' "$target"; then
+      sed -i '0,/^NoDisplay=.*/s//NoDisplay=true/' "$target"
+    elif grep -q '^\[Desktop Entry\]' "$target"; then
+      sed -i '0,/^\[Desktop Entry\]/s//[Desktop Entry]\nNoDisplay=true/' "$target"
+    fi
+  fi
+done
+
+if command -v update-desktop-database >/dev/null 2>&1; then
+  update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+  gtk-update-icon-cache -q -f /usr/share/icons/hicolor >/dev/null 2>&1 || true
+  gtk-update-icon-cache -q -f /usr/share/icons/GVC >/dev/null 2>&1 || true
+fi
+if command -v update-mime-database >/dev/null 2>&1; then
+  update-mime-database /usr/share/mime >/dev/null 2>&1 || true
+fi
+
+theme="dark"
+if [ -r "$REAL_HOME/.config/gvc-os/theme" ]; then theme="$(cat "$REAL_HOME/.config/gvc-os/theme")"; fi
+case "$theme" in dark|light) ;; *) theme=dark ;; esac
+SESSION_RUNTIME="${XDG_RUNTIME_DIR:-/run/user/$REAL_UID}"
+SESSION_WAYLAND="${WAYLAND_DISPLAY:-wayland-0}"
+runuser -u "$REAL_USER" -- env HOME="$REAL_HOME" PATH="/usr/local/bin:/usr/bin:/bin" \
+  XDG_RUNTIME_DIR="$SESSION_RUNTIME" WAYLAND_DISPLAY="$SESSION_WAYLAND" \
+  DBUS_SESSION_BUS_ADDRESS="unix:path=$SESSION_RUNTIME/bus" gvc-theme "$theme" >/dev/null 2>&1 || true
+
+chown "$REAL_USER":"$(id -gn "$REAL_USER")" "$REAL_HOME/.profile"
+chown -R "$REAL_USER":"$(id -gn "$REAL_USER")" "$REAL_HOME/.config/labwc" "$REAL_HOME/.config/waybar" "$REAL_HOME/.config/pcmanfm"
+if [ -d "$BACKUP" ]; then
+  chown -R "$REAL_USER":"$(id -gn "$REAL_USER")" "$REAL_HOME/.cache/gvc-dev-sync-backups"
+  echo "Cópias dos arquivos pessoais substituídos: $BACKUP"
+fi
+
+if [ "$RESTART_SESSION" -eq 1 ]; then
+  install -d -o "$REAL_USER" -g "$(id -gn "$REAL_USER")" "$REAL_HOME/.cache"
+  touch "$REAL_HOME/.cache/gvc-restart-session"
+  chown "$REAL_USER":"$(id -gn "$REAL_USER")" "$REAL_HOME/.cache/gvc-restart-session"
+  while read -r pid; do
+    [ -n "$pid" ] && kill -TERM "$pid" 2>/dev/null || true
+  done < <(pgrep -u "$REAL_UID" -x labwc || true)
+  echo "Sincronização concluída; a sessão gráfica está reiniciando."
+else
+  echo "Sincronização concluída. Use --session para recarregar rc.xml e o autostart do labwc."
+fi

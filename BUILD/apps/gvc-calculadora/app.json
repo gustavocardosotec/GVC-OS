@@ -1,0 +1,9 @@
+{
+  "id": "gvc-calculadora",
+  "name": "GVC Calculadora",
+  "icon": "icon.png",
+  "exec": "python3 main.py",
+  "category": "Utilitários",
+  "description": "Calculadora padrão, científica e conversor de unidades",
+  "version": "1.0.0"
+}

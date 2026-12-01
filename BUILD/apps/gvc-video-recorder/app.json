@@ -1,0 +1,9 @@
+{
+  "id": "gvc-video-recorder",
+  "name": "GVC Video Recorder",
+  "icon": "icon.png",
+  "exec": "python3 main.py",
+  "category": "Multimídia",
+  "description": "Gravador de tela e webcam com ffmpeg",
+  "version": "1.0.0"
+}

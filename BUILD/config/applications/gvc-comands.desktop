@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=GVC COMANDS
+GenericName=Terminal do GVC OS
+Comment=Terminal personalizado do GVC OS
+Exec=gvc-comands
+Icon=gvc-comands
+Terminal=false
+Categories=System;TerminalEmulator;
+StartupWMClass=gvc-comands

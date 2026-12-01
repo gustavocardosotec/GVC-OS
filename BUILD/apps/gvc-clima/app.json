@@ -1,0 +1,9 @@
+{
+  "id": "gvc-clima",
+  "name": "GVC Clima",
+  "icon": "icon.png",
+  "exec": "python3 main.py",
+  "category": "Utilitários",
+  "description": "Previsão do tempo atual e dos próximos 7 dias (Open-Meteo)",
+  "version": "1.0.0"
+}

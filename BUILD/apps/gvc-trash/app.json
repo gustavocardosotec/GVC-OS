@@ -1,0 +1,9 @@
+{
+  "id": "gvc-trash",
+  "name": "GVC Trash",
+  "icon": "icon.png",
+  "exec": "python3 main.py",
+  "category": "Sistema",
+  "description": "Gerenciador visual da Lixeira",
+  "version": "1.0.0"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "gvc-maps",
+  "name": "GVC Maps",
+  "icon": "icon.png",
+  "exec": "python3 main.py",
+  "category": "Internet",
+  "description": "Mapa interativo com tiles do OpenStreetMap e busca",
+  "version": "1.0.0"
+}

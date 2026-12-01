@@ -1,0 +1,9 @@
+{
+  "id": "gvc-system-monitor",
+  "name": "GVC System Monitor",
+  "icon": "icon.png",
+  "exec": "python3 main.py",
+  "category": "Sistema",
+  "description": "CPU, RAM, disco e rede em tempo real",
+  "version": "1.0.0"
+}

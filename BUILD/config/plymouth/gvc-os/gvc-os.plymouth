@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=GVC OS
+Description=GVC OS Aurora: logo centralizada e progresso real do boot
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/gvc-os
+ScriptFile=/usr/share/plymouth/themes/gvc-os/gvc-os.script

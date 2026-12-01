@@ -1,0 +1,9 @@
+{
+  "id": "gvc-cleaner",
+  "name": "GVC Cleaner",
+  "icon": "icon.png",
+  "exec": "python3 main.py",
+  "category": "Sistema",
+  "description": "Limpeza de cache, temporários e lixeira com análise de disco",
+  "version": "1.0.0"
+}

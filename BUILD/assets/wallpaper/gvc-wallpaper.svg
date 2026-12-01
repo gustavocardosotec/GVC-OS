@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <defs>
+    <linearGradient id="teal" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#2c5560"/><stop offset=".52" stop-color="#34727f"/><stop offset="1" stop-color="#4f9fb0"/>
+    </linearGradient>
+    <linearGradient id="coral" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#d9556a"/><stop offset="1" stop-color="#b53a4f"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="100%" cy="0%" r="85%">
+      <stop stop-color="#1f7d9c" stop-opacity=".55"/><stop offset="1" stop-color="#1f7d9c" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft-wave" x="-2%" y="-5%" width="104%" height="110%">
+      <feGaussianBlur stdDeviation="4"/>
+    </filter>
+  </defs>
+  <rect width="1920" height="1080" fill="#02050a"/>
+  <rect width="1920" height="720" fill="url(#glow)"/>
+  <g filter="url(#soft-wave)">
+    <path d="M0 390 C250 265 450 270 700 375 C930 470 1095 555 1300 505 C1545 445 1735 265 1920 180 L1920 345 C1685 445 1490 585 1290 642 C1060 705 850 598 630 510 C400 418 205 420 0 530Z" fill="url(#teal)" opacity=".76"/>
+    <path d="M1300 438 C1510 390 1715 270 1920 210 L1920 292 C1700 360 1510 480 1300 492Z" fill="#5db6c9" opacity=".45"/>
+    <path d="M0 850 C250 700 470 740 710 825 C960 915 1090 950 1300 900 C1550 840 1750 750 1920 760 L1920 1080 L0 1080Z" fill="url(#coral)" opacity=".90"/>
+    <path d="M0 940 C300 810 510 850 770 935 C1010 1015 1110 1025 1325 970 C1550 912 1745 840 1920 842 L1920 1080 L0 1080Z" fill="#f0627a" opacity=".55"/>
+  </g>
+</svg>

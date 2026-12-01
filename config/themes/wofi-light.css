@@ -1,4 +1,0 @@
-window { margin: 0; border: 1px solid rgba(46,62,87,.13); border-radius: 22px; background-color: rgba(250,252,255,.98); color: #202735; font-family: "DejaVu Sans",sans-serif; }
-#outer-box { margin: 10px; padding: 2px; } #input { margin: 8px; padding: 12px 14px; border: 1px solid #dce3ee; border-radius: 14px; background: #f0f3f8; color: #202735; }
-#input:focus { border-color: #4e88de; } #inner-box { padding: 3px; } #scroll { margin: 0 5px 5px; }
-#entry { margin: 3px 2px; padding: 11px 12px; border-radius: 13px; color: #2b3547; } #entry:selected { background: rgba(73,130,220,.16); color: #1b4d91; } #img { margin-right: 10px; }

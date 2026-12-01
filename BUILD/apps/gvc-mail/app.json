@@ -1,0 +1,9 @@
+{
+  "id": "gvc-mail",
+  "name": "GVC Mail",
+  "icon": "icon.png",
+  "exec": "python3 main.py",
+  "category": "Internet",
+  "description": "Cliente de e-mail leve IMAP/SMTP",
+  "version": "1.0.0"
+}

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Instalar aplicativo
+GenericName=Instalador de aplicativos Linux
+Comment=Instale pacotes Linux baixados de fontes confiáveis
+Exec=gvc-package-install %f
+TryExec=gvc-package-install
+Icon=system-software-install
+Categories=System;PackageManager;
+MimeType=application/vnd.debian.binary-package;application/vnd.flatpak.ref;application/vnd.flatpak;application/x-iso9660-appimage;application/vnd.snap;
+Terminal=false
+StartupNotify=true

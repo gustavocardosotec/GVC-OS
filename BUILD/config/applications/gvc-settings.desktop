@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Configurações
+GenericName=Painel do sistema GVC OS
+Comment=Sistema, dispositivos, rede, personalização, aplicativos e segurança
+Exec=gvc-settings
+Icon=gvc-settings
+Terminal=false
+Categories=Settings;
+StartupWMClass=gvc-settings
