@@ -10,14 +10,16 @@ Sistema Linux de 64 bits baseado no Debian Trixie
 
 ---
 
-Área de trabalho Wayland (labwc) com barra, dock e Menu GVC, tudo em português do Brasil, com temas claro e escuro.
+> 🚧 **Status do Projeto:** Este é um **projeto pessoal aberto**, atualmente em **desenvolvimento ativo**. Apesar de já estar funcional para testes, ainda há **muita coisa para ajustar, corrigir e evoluir** ao longo das próximas atualizações.
+
+Área de trabalho Wayland (`labwc`) com barra, dock e Menu GVC, tudo em português do Brasil, com temas claro e escuro.
 
 ## 🎯 Objetivo
 
 | | |
 |---|---|
 | 🪶 **Leve para qualquer PC** | Rodar bem em computadores simples e antigos, e também em máquinas virtuais. |
-| 💻 **Bom para programar** | Ambiente enxuto, terminal próprio (GVC COMANDS) e Google Chrome já incluído. |
+| 💻 **Bom para programar** | Ambiente enxuto, terminal próprio (**GVC COMANDS**) e Google Chrome já incluído. |
 | 🧰 **Completo no dia a dia** | Apps GVC prontos para arquivos, documentos, planilhas, slides, PDF, notas, mídia e configurações. |
 
 ## ✨ O que tem
@@ -26,25 +28,38 @@ Sistema Linux de 64 bits baseado no Debian Trixie
 - **Barra de tarefas** com Menu Iniciar, App Store, Explorer, DOCS, SHEETS, SLIDES e Chrome. Os atalhos podem ser reordenados.
 - **App Store** com catálogo, apps instalados, atualizações e fila de instalação.
 - **GVC WORK:** DOCS, SHEETS, SLIDES e PDF com tela inicial para criar, abrir ou usar modelos.
-- **Atalhos úteis:** Print Screen abre a captura de tela e `Super+V` abre o histórico da área de transferência.
-- **Programas do Windows (.exe):** suporte parcial via Wine, que não vem instalado e pode ser adicionado pela App Store.
+- **Atalhos úteis:** `Print Screen` abre a captura de tela e `Super+V` abre o histórico da área de transferência.
+- **Programas do Windows (`.exe`):** suporte parcial via Wine, que não vem instalado por padrão e pode ser adicionado pela App Store.
 
 ## ⚠️ Limitações desta versão
 
-- O modo recomendado é o **live** (roda do pendrive ou da máquina virtual). A **instalação em disco** já tem um instalador, mas ainda está em validação.
-- Sem tela de login com várias contas por enquanto.
-- Apps exclusivos da loja do Windows (`.appx`/`.msix`) **não são suportados**.
+- O modo recomendado é o **live** (roda direto do pendrive ou da máquina virtual). A **instalação em disco** já possui um instalador próprio, mas ainda está em fase de validação.
+- Sem tela de login com múltiplas contas por enquanto.
+- Apps exclusivos da loja do Windows (`.appx` / `.msix`) **não são suportados**.
+- Como o sistema está em construção contínua, bugs visuais, falhas em recursos específicos e mudanças frequentes podem ocorrer.
 
 ## 🚀 Como instalar
 
-1. Baixe o repositório: **Code → Download ZIP** e extraia.
-2. Compile a ISO:
-   - **Windows:** dê duplo clique em `COMPILAR (PARA WINDOWS).bat`
-   - **Linux:** use `COMPILAR (PARA LINUX).sh`
-3. Pegue a ISO pronta em `ISO/GVC-OS_amd64.iso`.
-4. Abra a ISO em uma máquina virtual ou grave em um pendrive e escolha experimentar o sistema (modo live). Teste antes de usar em um computador principal.
+Você pode obter o **GVC OS** de duas formas:
 
-> A compilação precisa de internet e de cerca de 8 GB livres. A ISO final tem cerca de 1,5 GB; os 8 GB são apenas por segurança. No Windows, o script instala ou orienta a instalação do que faltar.
+### Opção 1: Baixar a ISO pronta (Recomendado)
+1. Baixe diretamente o arquivo **[GVC-OS.v1.0._amd64.iso](https://github.com/gustavocardosotec/GVC-OS/releases/download/v1.0/GVC-OS.v1.0._amd64.iso)** (ou acesse a aba **[Releases](https://github.com/gustavocardosotec/GVC-OS/releases)** e baixe-o na seção **Assets**).
+2. Escolha como deseja rodar o sistema:
+   - **Máquina Virtual (VM):** Carregue a ISO diretamente no VirtualBox, VMware ou QEMU.
+   - **Computador Físico:** Crie um pendrive bootável usando o [Rufus](https://rufus.ie/pt/) (ou outro gravador de imagem de sua preferência) e inicie o computador pelo USB.
+
+---
+
+### Opção 2: Compilar a ISO manualmente
+1. Baixe o repositório em **Code → Download ZIP** e extraia os arquivos.
+2. Execute o script de compilação correspondente ao seu sistema:
+   - **Windows:** dê duplo clique em `COMPILAR (PARA WINDOWS).bat`
+   - **Linux:** execute `COMPILAR (PARA LINUX).sh`
+3. Após concluir, pegue a imagem gerada em `ISO/GVC-OS_amd64.iso` e siga os mesmos passos de execução da Opção 1.
+
+> ⚠️ **Aviso importante:** Teste o sistema primeiro em uma máquina virtual ou em **modo live** no pendrive antes de instalar em um computador principal. Caso vá rodar em hardware físico, **faça backup completo dos seus arquivos** antes para evitar qualquer perda de dados.
+
+> 💾 **Requisitos de compilação:** O processo precisa de conexão com a internet e cerca de **8 GB livres** em disco. A ISO final tem aproximadamente **1,5 GB**; os 8 GB são recomendados apenas por margem de segurança. No Windows, o próprio script instala ou orienta a instalação das dependências necessárias.
 
 ## 👤 Créditos
 
