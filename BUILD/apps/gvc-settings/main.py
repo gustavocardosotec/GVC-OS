@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Centro visual de configurações do GVC OS, feito em GTK 3."""
+import json
 import os
 import platform
 import pwd
@@ -28,14 +29,27 @@ REDUCE_TRANSPARENCY_FILE = CONFIG_DIR / "reduce-transparency"
 LOCK_READY_FILE = CONFIG_DIR / "lock-ready"
 AUTO_LOCK_FILE = CONFIG_DIR / "auto-lock-minutes"
 APP_ID = "gvc-settings"
+VERSION_FILES = (Path("/opt/gvc/version.json"), Path(__file__).resolve().parent.parent / "version.json")
+
+
+def product_version():
+    for source in VERSION_FILES:
+        try:
+            version = str(json.loads(source.read_text(encoding="utf-8")).get("version", ""))
+            if version:
+                parts = version.split(".")
+                return ".".join(parts[:2]) if len(parts) > 1 else version
+        except (OSError, ValueError, TypeError):
+            continue
+    return "1.0"
 
 PAGES = (
     ("home", "Início", "gvc-menu", "resumo página inicial recomendações"),
     ("system", "Sistema", "gvc-system-monitor", "sobre dispositivo hardware armazenamento energia"),
     ("devices", "Dispositivos", "gvc-tools", "tela monitor bluetooth áudio"),
     ("network", "Rede e Internet", "gvc-network", "wifi wi-fi conexão internet rede"),
-    ("personalization", "Personalização", "gvc-settings", "tema claro escuro papel parede dock"),
-    ("apps", "Aplicativos", "gvc-app-store", "apps programas fixar dock"),
+    ("personalization", "Personalização", "gvc-settings", "tema claro escuro papel parede barra de tarefas"),
+    ("apps", "Aplicativos", "gvc-app-store", "apps programas fixar barra de tarefas"),
     ("accounts", "Contas", "gvc-contatos", "usuário sessão conta"),
     ("time", "Hora e idioma", "gvc-relogio", "data hora fuso idioma"),
     ("accessibility", "Acessibilidade", "gvc-magnifier", "acessibilidade lupa magnifier"),
@@ -304,7 +318,7 @@ class SettingsWindow:
         nav_scroll.add(self.nav)
         sidebar.pack_start(nav_scroll, True, True, 0)
 
-        version = Gtk.Label(label="GVC OS 0.6 · Aurora", xalign=0)
+        version = Gtk.Label(label=f"GVC OS {product_version()}", xalign=0)
         version.get_style_context().add_class("settings-version")
         sidebar.pack_end(version, False, False, 4)
 
@@ -505,7 +519,7 @@ class SettingsWindow:
         )
         hero = self.card(
             "Tudo em ordem no GVC OS",
-            f"{self.os_name()} 0.6 Aurora · baseado em {self.base_name()} · {platform.machine()}",
+            f"{self.os_name()} {product_version()} · baseado em {self.base_name()} · {platform.machine()}",
         )
         host = output(["hostnamectl", "--static"], output(["hostname"], "Computador", 2), 2)
         hero.pack_start(
@@ -1213,7 +1227,7 @@ class SettingsWindow:
 
     def page_personalization(self):
         scroll, content = self.page(
-            "personalization", "Personalização", "Escolha uma aparência confortável e organize a dock."
+            "personalization", "Personalização", "Escolha uma aparência confortável e organize a barra de tarefas."
         )
         appearance = self.card("Aparência", "O tema selecionado também atualiza os aplicativos GVC.")
         buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
@@ -1232,11 +1246,11 @@ class SettingsWindow:
         wallpaper.pack_start(choose, False, False, 0)
         content.pack_start(wallpaper, False, False, 0)
 
-        dock = self.card("Dock", "Personalize os atalhos sem editar arquivos de configuração.")
+        dock = self.card("Barra de tarefas", "Personalize e organize os atalhos sem editar arquivos de configuração.")
         count = len(self.pinned_ids())
         self.dock_count = Gtk.Label(label=f"{count} aplicativos fixados", xalign=0)
         self.dock_count.get_style_context().add_class("settings-row-title")
-        dock.pack_start(self.row("Atalhos fixados", "Ative ou desative os aplicativos na aba Aplicativos.",
+        dock.pack_start(self.row("Atalhos fixados", "Ative, desative ou reordene os aplicativos na aba Aplicativos.",
                                 self.button("Gerenciar", lambda *_: self.navigate("apps"))), False, False, 0)
         dock.pack_start(self.dock_count, False, False, 0)
         content.pack_start(dock, False, False, 0)
@@ -1270,19 +1284,26 @@ class SettingsWindow:
 
     def pinned_ids(self):
         try:
-            return {
+            return [
                 line.strip()
                 for line in PINNED_FILE.read_text(encoding="utf-8").splitlines()
                 if line.strip() and not line.lstrip().startswith("#")
-            }
+            ]
         except OSError:
-            return set()
+            return []
 
     def page_apps(self):
         scroll, content = self.page(
-            "apps", "Aplicativos", "Abra seus aplicativos e escolha quais ficam à mão na dock."
+            "apps", "Aplicativos", "Abra seus aplicativos e escolha quais ficam à mão na barra de tarefas."
         )
-        card = self.card("Seus aplicativos", "Use a busca para encontrar um app; a chave fixa ou remove da dock.")
+        card = self.card("Seus aplicativos", "Use a busca para abrir um app ou fixá-lo na barra de tarefas.")
+        order_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.reorder_combo = Gtk.ComboBoxText()
+        self.reorder_combo.set_size_request(230, -1)
+        order_row.pack_start(self.reorder_combo, False, False, 0)
+        order_row.pack_start(self.button("Mover para a esquerda", lambda *_: self.move_pinned("up")), False, False, 0)
+        order_row.pack_start(self.button("Mover para a direita", lambda *_: self.move_pinned("down")), False, False, 0)
+        card.pack_start(self.row("Ordem da barra", "Selecione um atalho e mova-o na lista.", order_row), False, False, 0)
         self.app_search = Gtk.SearchEntry()
         self.app_search.set_placeholder_text("Buscar aplicativo")
         self.app_search.connect("search-changed", self.on_app_search)
@@ -1322,18 +1343,38 @@ class SettingsWindow:
             actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
             actions.pack_start(open_button, False, False, 0)
             actions.pack_start(toggle, False, False, 0)
-            row = self.row(name, f"{category} · {'Fixado na dock' if is_pinned else 'Disponível no GVC Menu'}", actions)
+            row = self.row(name, f"{category} · {'Fixado na barra de tarefas' if is_pinned else 'Disponível no Menu Iniciar'}", actions)
             row.search_text = f"{name} {category} {identity}".casefold()
             self.apps_list.pack_start(row, False, False, 0)
             self.app_rows.append(row)
         self.apps_list.show_all()
         self.on_app_search(self.app_search)
         self.dock_count.set_text(f"{len(pinned)} aplicativos fixados")
+        if hasattr(self, "reorder_combo"):
+            self.reorder_combo.remove_all()
+            app_names = {
+                os.path.basename(app.get_id() or "").removesuffix(".desktop"): app.get_display_name() or app.get_name()
+                for app in apps
+            }
+            for app_id in pinned:
+                self.reorder_combo.append(app_id, app_names.get(app_id, app_id))
+            if pinned:
+                self.reorder_combo.set_active_id(pinned[0])
+            self.reorder_combo.set_sensitive(bool(pinned))
 
     def on_app_search(self, entry):
         query = entry.get_text().strip().casefold()
         for row in self.app_rows:
             row.set_visible(not query or query in row.search_text)
+
+    def move_pinned(self, direction):
+        app_id = self.reorder_combo.get_active_id() if hasattr(self, "reorder_combo") else None
+        if not app_id:
+            return self.message("Nenhum atalho fixado", "Fixe um aplicativo antes de alterar a ordem.")
+        result = run_cmd(["gvc-dock", "move", app_id, direction], 8)
+        if result.returncode != 0:
+            return self.message("Não foi possível reordenar a barra", result.stderr.strip() or result.stdout.strip(), True)
+        self.populate_apps()
 
     def on_pin_state(self, switch, state, app_id):
         if self.updating_switch:
@@ -1344,10 +1385,11 @@ class SettingsWindow:
         result = run_cmd(["gvc-dock", "toggle", app_id], 8)
         if result.returncode != 0:
             self.set_switch_active(switch, current)
-            self.message("Não foi possível atualizar a dock", result.stderr.strip() or result.stdout.strip(), True)
+            self.message("Não foi possível atualizar a barra de tarefas", result.stderr.strip() or result.stdout.strip(), True)
             return True
         self.dock_count.set_text(f"{len(self.pinned_ids())} aplicativos fixados")
         self.set_switch_active(switch, state)
+        self.populate_apps()
         return True
 
     def page_accounts(self):
@@ -1484,6 +1526,14 @@ class SettingsWindow:
                 "Contraste e tema",
                 "Alterne entre os temas claro e escuro na seção Personalização.",
                 self.button("Aparência", lambda *_: self.navigate("personalization")),
+            ),
+            False, False, 0
+        )
+        card.pack_start(
+            self.row(
+                "Teclado virtual",
+                "Abra o teclado na tela e o mapa de caracteres especiais.",
+                self.button("Abrir teclado virtual", lambda *_: self.launch_command("gvc-shortcuts")),
             ),
             False, False, 0
         )
@@ -1651,9 +1701,9 @@ class SettingsWindow:
             False, False, 0
         )
         content.pack_start(card, False, False, 0)
-        system = self.card("GVC OS", "A imagem live é distribuída como uma versão completa do sistema.")
+        system = self.card("GVC OS", "A versão do produto é mantida em um único arquivo do sistema.")
         system.pack_start(
-            self.row("Versão instalada", "0.6.0 · Aurora"),
+            self.row("Versão instalada", f"GVC OS {product_version()}"),
             False, False, 0
         )
         content.pack_start(system, False, False, 0)

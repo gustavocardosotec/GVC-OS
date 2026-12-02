@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 import tkinter as tk
 import urllib.request
 from tkinter import ttk
@@ -13,8 +14,19 @@ from tkinter import ttk
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gvc_theme as T
 from gvc_theme import C
+import updater
 
 APP = "gvc-app-store"
+
+
+def human(value):
+    value = float(value or 0)
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if value < 1024 or unit == "TB":
+            return f"{value:.0f} {unit}" if unit == "B" else f"{value:.1f} {unit}"
+        value /= 1024
+
+
 # (nome exibido, descrição, categoria, fonte, id do pacote)
 CATALOG = [
     ("Firefox ESR", "Navegador web", "Internet", "apt", "firefox-esr"),
@@ -40,6 +52,7 @@ CATALOG = [
     ("GParted", "Particionador de discos", "Sistema", "apt", "gparted"),
     ("p7zip", "Suporte a .7z", "Sistema", "apt", "p7zip-full"),
     ("unrar", "Suporte a .rar", "Sistema", "apt", "unrar-free"),
+    ("Compatibilidade de aplicativos", "Abre alguns programas adicionais; a compatibilidade varia por aplicativo.", "Compatibilidade", "apt", "wine"),
     ("UFW", "Firewall simples", "Sistema", "apt", "ufw"),
     ("Spotify", "Música em streaming", "Multimídia", "flatpak", "com.spotify.Client"),
     ("Discord", "Chat de voz e texto", "Internet", "flatpak", "com.discordapp.Discord"),
@@ -50,7 +63,7 @@ CATALOG = [
 ]
 VERSION_FILES = ["/opt/gvc/version.json", "/usr/share/gvc/version.json",
                  os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "version.json")]
-UPDATE_URL_DEFAULT = ""  # ex.: https://seu-servidor/gvc-os/latest.json  ({"version": "1.2.0", "notes": "..."})
+UPDATE_URL_DEFAULT = ""
 
 
 def run_cmd(cmd):
@@ -64,28 +77,44 @@ class Store:
     def __init__(self):
         self.root = T.setup("GVC App Store", 960, 660, (760, 480))
         self.cfg_path = os.path.join(T.data_dir(APP), "config.json")
-        self.cfg = T.load_json(self.cfg_path, {"update_url": UPDATE_URL_DEFAULT})
+        self.cfg = T.load_json(self.cfg_path, {
+            "update_url": UPDATE_URL_DEFAULT,
+            "check_automatically": True,
+            "download_automatically": False,
+            "install_automatically": False,
+            "notify": True,
+        })
+        for key, value in (("check_automatically", True), ("download_automatically", False),
+                           ("install_automatically", False), ("notify", True)):
+            self.cfg.setdefault(key, value)
         self.installed = set()
+        self.package_info_cache = {}
+        self.icon_cache = {}
         self.busy = False
+        self.pending = []
         self._build()
         self.refresh_installed()
+        self.root.after(3500, self.auto_check_if_configured)
+        self.root.after(6 * 60 * 60 * 1000, self.periodic_check)
 
     def _build(self):
         r = self.root
         T.header(r, "App Store", "Instale e atualize aplicativos").pack(anchor="w", padx=20, pady=(16, 8))
         external = ttk.Frame(r)
         external.pack(fill="x", padx=16, pady=(0, 8))
-        T.Button(external, "Instalar um aplicativo baixado", self.open_package_installer, "primary").pack(side="left")
+        T.Button(external, "Instalar aplicativo", self.open_package_installer, "primary").pack(side="left")
         ttk.Label(
             external,
-            text="Chrome já vem instalado; use-o para baixar .deb, Flatpak, Snap, RPM ou AppImage.",
+            text="Pacotes, arquivos de instalação e aplicativos adicionais.",
             style="Muted.TLabel",
         ).pack(side="left", padx=12)
         nb = ttk.Notebook(r)
         nb.pack(fill="both", expand=True, padx=14, pady=(0, 6))
         store = ttk.Frame(nb)
+        installed = ttk.Frame(nb)
         upd = ttk.Frame(nb)
         nb.add(store, text="  Aplicativos  ")
+        nb.add(installed, text="  Instalados  ")
         nb.add(upd, text="  Atualizações do GVC OS  ")
 
         bar = ttk.Frame(store)
@@ -101,12 +130,15 @@ class Store:
         self.cat.pack(side="left", padx=8)
         T.Button(bar, "Atualizar lista", self.refresh_installed).pack(side="right")
 
-        cols = ("name", "desc", "cat", "src", "state")
-        self.tree = ttk.Treeview(store, columns=cols, show="headings", selectmode="browse")
-        for c, t, w in zip(cols, ("Aplicativo", "Descrição", "Categoria", "Fonte", "Estado"), (190, 290, 130, 80, 110)):
+        cols = ("desc", "cat", "src", "state")
+        self.tree = ttk.Treeview(store, columns=cols, show="tree headings", selectmode="browse")
+        self.tree.heading("#0", text="Aplicativo")
+        self.tree.column("#0", width=190)
+        for c, t, w in zip(cols, ("Descrição", "Categoria", "Origem", "Estado"), (290, 130, 80, 110)):
             self.tree.heading(c, text=t)
             self.tree.column(c, width=w)
         self.tree.pack(fill="both", expand=True, padx=6)
+        self.tree.bind("<<TreeviewSelect>>", self.show_details)
         self.tree.tag_configure("inst", foreground=C["ok"])
         ab = ttk.Frame(store)
         ab.pack(fill="x", padx=6, pady=8)
@@ -115,9 +147,31 @@ class Store:
         self.prog = ttk.Progressbar(ab, mode="indeterminate", length=160)
         self.prog.pack(side="right")
 
+        self.details = ttk.LabelFrame(store, text="Detalhes do aplicativo", padding=8)
+        self.details.pack(fill="x", padx=6, pady=(0, 6))
+        self.details_name = ttk.Label(self.details, text="Selecione um aplicativo", font=T.FONT_B)
+        self.details_name.pack(anchor="w")
+        self.details_text = ttk.Label(self.details, text="", style="Muted.TLabel", justify="left", wraplength=850)
+        self.details_text.pack(anchor="w", pady=(3, 0))
+
         self.log = tk.Text(store, height=7, bg=C["input"], fg=C["muted"], relief="flat", font=T.MONO,
                            highlightthickness=1, highlightbackground=C["border"])
         self.log.pack(fill="x", padx=6, pady=(0, 6))
+
+        installed_bar = ttk.Frame(installed)
+        installed_bar.pack(fill="x", padx=6, pady=8)
+        ttk.Label(installed_bar, text="Aplicativos do catálogo encontrados neste computador.",
+                  style="Muted.TLabel").pack(side="left")
+        T.Button(installed_bar, "Atualizar lista", self.refresh_installed).pack(side="right")
+        self.installed_tree = ttk.Treeview(installed, columns=("name", "category", "source", "state"),
+                                           show="headings", selectmode="browse")
+        for column, label, width in (("name", "Aplicativo", 250), ("category", "Categoria", 180),
+                                     ("source", "Origem", 110), ("state", "Estado", 130)):
+            self.installed_tree.heading(column, text=label)
+            self.installed_tree.column(column, width=width)
+        self.installed_tree.pack(fill="both", expand=True, padx=6, pady=(0, 6))
+        T.Button(installed, "Remover selecionado", lambda: self.act("remove", installed=True),
+                 "danger").pack(anchor="w", padx=6, pady=(0, 8))
 
         # --- atualizações ---
         self.upd_lbl = ttk.Label(upd, text="", font=T.FONT_B)
@@ -133,8 +187,27 @@ class Store:
         row.pack(anchor="w", padx=16, pady=12)
         T.Button(row, "Verificar atualização", self.check_update, "primary").pack(side="left")
         T.Button(row, "Atualizar pacotes do sistema", self.apt_upgrade).pack(side="left", padx=8)
-        ttk.Label(upd, text="As atualizações do GVC OS preservam /home: apenas /opt/gvc e pacotes são alterados.",
-                  style="Muted.TLabel", wraplength=700).pack(anchor="w", padx=16)
+        self.update_prog = ttk.Progressbar(upd, mode="indeterminate")
+        self.update_prog.pack(fill="x", padx=16, pady=(0, 6))
+        self.update_progress_label = ttk.Label(upd, text="", style="Muted.TLabel")
+        self.update_progress_label.pack(anchor="w", padx=16, pady=(0, 8))
+        prefs = ttk.LabelFrame(upd, text="Preferências", padding=10)
+        prefs.pack(fill="x", padx=16, pady=(0, 10))
+        self.auto_check = tk.BooleanVar(value=self.cfg["check_automatically"])
+        self.auto_download = tk.BooleanVar(value=self.cfg["download_automatically"])
+        self.auto_install = tk.BooleanVar(value=self.cfg["install_automatically"])
+        self.auto_notify = tk.BooleanVar(value=self.cfg["notify"])
+        for label, variable in (
+            ("Verificar atualizações automaticamente quando houver conexão", self.auto_check),
+            ("Baixar automaticamente atualizações assinadas", self.auto_download),
+            ("Instalar automaticamente pacotes assinados autorizados", self.auto_install),
+            ("Mostrar notificações de atualização", self.auto_notify),
+        ):
+            ttk.Checkbutton(prefs, text=label, variable=variable,
+                            command=self.save_update_preferences).pack(anchor="w", pady=2)
+        ttk.Label(upd, text="O atualizador só aceita HTTPS, assinatura Ed25519 e hash SHA-256. "
+                  "A publicação e a chave oficial ainda precisam ser conectadas.",
+                  style="Muted.TLabel", wraplength=760).pack(anchor="w", padx=16, pady=(0, 12))
         self.local_version()
 
     def open_package_installer(self):
@@ -165,16 +238,112 @@ class Store:
             if (cat != "Todas" and c != cat) or (q and q not in (n + d + c).lower()):
                 continue
             ok = p in self.installed
-            self.tree.insert("", "end", iid=str(i), values=(n, d, c, s, "✓ Instalado" if ok else "—"),
+            icon = self.package_icon(n, p)
+            self.tree.insert("", "end", iid=str(i), text=n, image=icon,
+                             values=(d, c, "Flatpak" if s == "flatpak" else "Pacote Linux", "✓ Instalado" if ok else "Disponível"),
                              tags=("inst",) if ok else ())
+        if hasattr(self, "installed_tree"):
+            self.installed_tree.delete(*self.installed_tree.get_children())
+            for i, (name, _description, category, source, package) in enumerate(CATALOG):
+                if package in self.installed:
+                    self.installed_tree.insert("", "end", iid=str(i),
+                                               values=(name, category, "Flatpak" if source == "flatpak" else "Pacote Linux", "Instalado"))
+        self.show_details()
+
+    def package_icon(self, name, package):
+        if package in self.icon_cache:
+            return self.icon_cache[package]
+        if package not in self.installed:
+            self.icon_cache[package] = ""
+            return ""
+        icon_name = ""
+        for root in ("/usr/share/applications", "/var/lib/flatpak/exports/share/applications",
+                     os.path.expanduser("~/.local/share/applications"),
+                     os.path.expanduser("~/.local/share/flatpak/exports/share/applications")):
+            if not os.path.isdir(root):
+                continue
+            candidates = [os.path.join(root, f) for f in os.listdir(root) if f.endswith(".desktop")]
+            for desktop in candidates:
+                if package.casefold() not in os.path.basename(desktop).casefold() and package.casefold() not in desktop.casefold():
+                    continue
+                try:
+                    for line in open(desktop, encoding="utf-8", errors="replace"):
+                        if line.startswith("Icon="):
+                            icon_name = line.split("=", 1)[1].strip()
+                            break
+                except OSError:
+                    pass
+                if icon_name:
+                    break
+            if icon_name:
+                break
+        if not icon_name:
+            self.icon_cache[package] = ""
+            return ""
+        candidates = []
+        if os.path.isabs(icon_name):
+            candidates.append(icon_name)
+        else:
+            candidates.extend(os.path.join(base, icon_name + suffix) for base in
+                              ("/usr/share/pixmaps", "/usr/share/icons/hicolor/64x64/apps",
+                               "/usr/share/icons/hicolor/48x48/apps", "/usr/share/icons/Adwaita/48x48/apps")
+                              for suffix in (".png", ".gif"))
+        for path in candidates:
+            if os.path.isfile(path):
+                try:
+                    image = tk.PhotoImage(file=path)
+                    factor = max(1, max(image.width(), image.height()) // 32)
+                    if factor > 1:
+                        image = image.subsample(factor, factor)
+                    self.icon_cache[package] = image
+                    return image
+                except tk.TclError:
+                    continue
+        self.icon_cache[package] = ""
+        return ""
+
+    def show_details(self, *_):
+        selection = self.tree.selection() if hasattr(self, "tree") else ()
+        if not selection:
+            if hasattr(self, "details_name"):
+                self.details_name.config(text="Selecione um aplicativo")
+                self.details_text.config(text="Descrição, categoria, origem, tamanho informado pela fonte e compatibilidade aparecem aqui.")
+            return
+        name, description, category, source, package = CATALOG[int(selection[0])]
+        installed = package in self.installed
+        size = self.package_size(package, source)
+        compatibility = "Compatibilidade parcial; alguns programas podem não funcionar." if package == "wine" else "Pacote do catálogo; requisitos e permissões dependem da origem."
+        state = "Instalado" if installed else "Disponível para instalar"
+        rating = "Avaliações: ainda não fornecidas pelo catálogo."
+        self.details_name.config(text=name)
+        self.details_text.config(text=f"{description}\nCategoria: {category} · Origem: {'Flatpak' if source == 'flatpak' else 'Pacote Linux'} · Estado: {state}\n{size} · {rating}\n{compatibility}")
+
+    def package_size(self, package, source):
+        if package in self.package_info_cache:
+            return self.package_info_cache[package]
+        result_text = "Tamanho do download: não informado pela fonte."
+        if source == "apt" and shutil.which("apt-cache"):
+            try:
+                result = subprocess.run(["apt-cache", "show", package], capture_output=True, text=True, timeout=3)
+                for paragraph in result.stdout.split("\n\n"):
+                    fields = dict(line.split(": ", 1) for line in paragraph.splitlines() if ": " in line)
+                    size = int(fields.get("Size", "0"))
+                    if size:
+                        result_text = f"Download: {size / (1024 * 1024):.1f} MB · Instalado: {int(fields.get('Installed-Size', '0')) / 1024:.1f} MB"
+                        break
+            except (OSError, ValueError, subprocess.TimeoutExpired):
+                pass
+        self.package_info_cache[package] = result_text
+        return result_text
 
     def say(self, s):
         self.log.insert("end", s)
         self.log.see("end")
 
-    def act(self, what):
-        sel = self.tree.selection()
-        if not sel or self.busy:
+    def act(self, what, installed=False):
+        tree = self.installed_tree if installed else self.tree
+        sel = tree.selection()
+        if not sel:
             return
         n, d, c, src, pkg = CATALOG[int(sel[0])]
         if src == "apt":
@@ -186,64 +355,163 @@ class Store:
             if not shutil.which("flatpak"):
                 return self.say("Flatpak não instalado. Instale com: sudo apt install flatpak\n")
             cmd = ["flatpak", what, "-y"] + (["flathub", pkg] if what == "install" else [pkg])
-        self.run_bg(cmd, f"{'Instalando' if what == 'install' else 'Removendo'} {n}...")
+            remotes = run_cmd(["flatpak", "remotes", "--columns=name"]).split()
+            if what == "install" and "flathub" not in remotes:
+                remote = ["flatpak", "remote-add", "--user", "--if-not-exists", "flathub",
+                          "https://dl.flathub.org/repo/flathub.flatpakrepo"]
+                label = f"{'Instalando' if what == 'install' else 'Removendo'} {n}..."
+                return self.enqueue_job(remote, "Preparando a fonte segura de aplicativos…",
+                                        after=lambda status: self.enqueue_job(cmd, label) if status == 0 else None)
+        self.enqueue_job(cmd, f"{'Instalando' if what == 'install' else 'Removendo'} {n}...")
+
+    def enqueue_job(self, cmd, label, after=None):
+        if self.busy:
+            self.pending.append((cmd, label, after))
+            self.say(f"\nNa fila: {label}\n")
+            return
+        self.run_bg(cmd, label, after)
 
     def run_bg(self, cmd, label, after=None):
         self.busy = True
         self.prog.start(12)
-        self.say(f"\n$ {' '.join(cmd)}\n{label}\n")
+        self.say(f"\n{label}\n")
 
         def work():
             try:
                 p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                output = []
                 for line in p.stdout:
-                    self.root.after(0, self.say, line)
+                    if line.strip():
+                        output.append(line.rstrip())
+                        output = output[-30:]
                 p.wait()
-                self.root.after(0, self.say, f"Concluído (código {p.returncode}).\n")
+                status = p.returncode
+                message = "Concluído.\n" if status == 0 else "A operação falhou. Confira a conexão, a origem do pacote e as permissões.\n" + "\n".join(output) + "\n"
+                self.root.after(0, self.say, message)
             except Exception as ex:
-                self.root.after(0, self.say, f"Erro: {ex}\n")
-            self.root.after(0, self.done, after)
+                status = 1
+                self.root.after(0, self.say, f"Não foi possível concluir: {ex}\n")
+            self.root.after(0, self.done, after, status)
         threading.Thread(target=work, daemon=True).start()
 
-    def done(self, after):
+    def done(self, after, status):
         self.busy = False
         self.prog.stop()
         self.refresh_installed()
         if after:
-            after()
+            after(status)
+        if not self.busy and self.pending:
+            cmd, label, next_after = self.pending.pop(0)
+            self.root.after(0, self.run_bg, cmd, label, next_after)
 
     # ---------- atualizações do SO ----------
     def local_version(self):
-        self.local = "desconhecida"
-        for f in VERSION_FILES:
-            d = T.load_json(f, None)
-            if d and "version" in d:
-                self.local = d["version"]
-                break
+        self.local = updater.installed_version()
         self.upd_lbl.config(text=f"GVC OS versão instalada: {self.local}")
 
-    def check_update(self):
+    def save_update_preferences(self):
+        self.cfg.update(
+            check_automatically=self.auto_check.get(),
+            download_automatically=self.auto_download.get(),
+            install_automatically=self.auto_install.get(),
+            notify=self.auto_notify.get(),
+            update_url=self.url.get().strip(),
+        )
+        T.save_json(self.cfg_path, self.cfg)
+
+    def auto_check_if_configured(self):
+        if self.cfg.get("check_automatically") and self.cfg.get("update_url"):
+            self.check_update(silent=True)
+
+    def periodic_check(self):
+        if self.auto_check.get() and self.url.get().strip():
+            self.check_update(silent=True)
+        self.root.after(6 * 60 * 60 * 1000, self.periodic_check)
+
+    def check_update(self, *_args, silent=False):
         url = self.url.get().strip()
         self.cfg["update_url"] = url
         T.save_json(self.cfg_path, self.cfg)
         if not url:
-            self.upd_info.config(text="Informe a URL do manifesto para verificar.")
+            self.upd_info.config(text="A origem segura da publicação será conectada na etapa externa.")
             return
-        self.upd_info.config(text="Verificando...")
+        self.upd_info.config(text="Verificando a assinatura e a versão…")
+        auto_download = self.auto_download.get()
+        notifications = self.auto_notify.get()
 
         def work():
             try:
-                with urllib.request.urlopen(url, timeout=10) as r:
-                    d = json.load(r)
-                v = str(d.get("version", "?"))
-                new = tuple(int(x) for x in v.split(".")) > tuple(int(x) for x in self.local.split(".")) \
-                    if self.local[0].isdigit() and v[0].isdigit() else v != self.local
-                msg = (f"Nova versão disponível: {v}\n{d.get('notes', '')}\nDownload: {d.get('url', '-')}"
-                       if new else f"Você está atualizado (última: {v}).")
+                d = updater.fetch_manifest(url)
+                version = str(d["version"])
+                new = updater.version_key(version) > updater.version_key(self.local)
+                artifact = d.get("artifact") or {}
+                size = artifact.get("size")
+                size_text = f"Tamanho: {int(size) / (1024 * 1024):.1f} MB" if isinstance(size, int) else "Tamanho: não informado pela publicação."
+                if new:
+                    msg = f"Nova versão assinada disponível: {version}\n{d.get('notes', '')}\n{size_text}"
+                    if notifications:
+                        updater.notify("Atualização do GVC OS", f"A versão {version} está disponível.")
+                    if auto_download:
+                        self.root.after(0, self.download_update, d)
+                else:
+                    msg = f"GVC OS está atualizado. Última versão assinada: {version}."
             except Exception as ex:
                 msg = f"Falha ao verificar: {ex}"
-            self.root.after(0, lambda: self.upd_info.config(text=msg))
+            self.root.after(0, self.upd_info.config, "text", msg)
         threading.Thread(target=work, daemon=True).start()
+
+    def download_update(self, manifest):
+        if self.busy:
+            return
+        self.busy = True
+        self.update_prog.config(mode="indeterminate")
+        self.update_prog.start(12)
+        self.update_started = time.monotonic()
+        self.upd_info.config(text=f"Baixando a versão {manifest.get('version', '')}…")
+        auto_install = self.auto_install.get()
+        notifications = self.auto_notify.get()
+
+        def work():
+            try:
+                def progress(done, total):
+                    self.root.after(0, self.update_download_progress, done, total)
+                path = updater.download_artifact(manifest, progress)
+                artifact = manifest.get("artifact") or {}
+                if auto_install and artifact.get("type") == "deb" and manifest.get("allow_auto_install") is True:
+                    result = updater.install_deb(path)
+                    if result.returncode != 0:
+                        raise RuntimeError((result.stderr or result.stdout).strip() or "A instalação não foi concluída.")
+                    msg = f"Versão {manifest['version']} instalada. Reinicie apenas se o sistema solicitar."
+                    if notifications:
+                        updater.notify("GVC OS atualizado", f"A versão {manifest['version']} foi instalada.")
+                elif auto_install:
+                    msg = f"Pacote verificado e baixado para {path}. A publicação não autorizou a instalação automática."
+                else:
+                    msg = f"Pacote verificado e baixado para {path}."
+            except Exception as exc:
+                msg = f"Não foi possível concluir a atualização: {exc}"
+            self.root.after(0, self.finish_update, msg)
+        threading.Thread(target=work, daemon=True).start()
+
+    def update_download_progress(self, done, total):
+        self.update_prog.stop()
+        speed = done / max(time.monotonic() - self.update_started, 0.1)
+        if total:
+            self.update_prog.config(mode="determinate", maximum=total, value=done)
+            percent = min(100, int(done / total * 100))
+            self.update_progress_label.config(text=f"{percent}% · {human(done)} de {human(total)} · {human(speed)}/s")
+        else:
+            self.update_prog.config(mode="indeterminate")
+            self.update_prog.start(12)
+            self.update_progress_label.config(text=f"Baixado: {human(done)} · {human(speed)}/s")
+
+    def finish_update(self, message):
+        self.update_prog.stop()
+        self.update_prog.config(mode="indeterminate")
+        self.busy = False
+        self.upd_info.config(text=message)
+        self.say(message + "\n")
+        self.local_version()
 
     def apt_upgrade(self):
         if self.busy:
@@ -253,5 +521,52 @@ class Store:
         self.run_bg(cmd, "Atualizando pacotes (seus arquivos em /home não são tocados)...")
 
 
+def update_monitor():
+    """Verifica periodicamente sem abrir janela nem bloquear a inicialização da sessão."""
+    defaults = {"check_automatically": True, "download_automatically": False,
+                "install_automatically": False, "notify": True, "update_url": ""}
+    log_path = os.path.expanduser("~/.cache/gvc-update-check.log")
+    while True:
+        cfg = T.load_json(str(updater.CONFIG_FILE), defaults)
+        for key, value in defaults.items():
+            cfg.setdefault(key, value)
+        # Sem URL ou com a checagem desativada, não acorde o processo a cada
+        # poucos minutos. Quando configurada, falhas têm uma nova tentativa curta.
+        delay = 6 * 60 * 60
+        if cfg.get("check_automatically") and cfg.get("update_url"):
+            try:
+                manifest = updater.fetch_manifest(cfg["update_url"])
+                version = str(manifest["version"])
+                if updater.version_key(version) > updater.version_key(updater.installed_version()):
+                    if cfg.get("notify") and cfg.get("notified_version") != version:
+                        updater.notify("Atualização do GVC OS", f"A versão {version} está disponível.")
+                        cfg["notified_version"] = version
+                    if cfg.get("download_automatically") and cfg.get("downloaded_version") != version:
+                        path = updater.download_artifact(manifest)
+                        cfg["downloaded_version"] = version
+                        if (cfg.get("install_automatically") and manifest.get("allow_auto_install") is True
+                                and (manifest.get("artifact") or {}).get("type") == "deb"):
+                            result = updater.install_deb(path)
+                            if result.returncode != 0:
+                                raise RuntimeError((result.stderr or result.stdout).strip() or "A instalação automática falhou.")
+                            cfg["installed_version"] = version
+                            if cfg.get("notify"):
+                                updater.notify("GVC OS atualizado", f"A versão {version} foi instalada.")
+                T.save_json(str(updater.CONFIG_FILE), cfg)
+                delay = 6 * 60 * 60
+            except Exception as exc:
+                delay = 15 * 60
+                os.makedirs(os.path.dirname(log_path), exist_ok=True)
+                try:
+                    with open(log_path, "a", encoding="utf-8") as log:
+                        log.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {exc}\n")
+                except OSError:
+                    pass
+        time.sleep(delay)
+
+
 if __name__ == "__main__":
-    Store().root.mainloop()
+    if len(sys.argv) > 1 and sys.argv[1] == "--updates-only":
+        update_monitor()
+    else:
+        Store().root.mainloop()

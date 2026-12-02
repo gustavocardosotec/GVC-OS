@@ -68,7 +68,7 @@ class Photos:
                      font=("Inter", 14)).pack(expand=True)
             return self.root.mainloop()
         self.cfg_path = os.path.join(T.data_dir(APP), "config.json")
-        self.cfg = T.load_json(self.cfg_path, {"dir": os.path.expanduser("~/Imagens")})
+        self.cfg = T.load_json(self.cfg_path, {"dir": os.path.expanduser("~/Pictures")})
         self.files, self.idx = [], -1
         self.thumbs, self.im, self.rot, self.zoom, self.fit = {}, None, 0, 1.0, True
         self.off = [0, 0]
@@ -279,7 +279,7 @@ class Photos:
         crop = crop.resize((tw, th), Image.NEAREST if self.zoom > 3 else Image.BILINEAR if self.zoom > 1 else Image.LANCZOS)
         self.photo = pil_photo(crop)
         self.vw.create_image(x0 + int(sx0) * self.zoom, y0 + int(sy0) * self.zoom, image=self.photo, anchor="nw")
-        self.vw.create_text(10, 10, anchor="nw", fill="#FFFFFF99", font=T.FONT_S,
+        self.vw.create_text(10, 10, anchor="nw", fill="#FFFFFF", font=T.FONT_S,
                             text=f"{self.zoom * 100:.0f}%   {self.idx + 1}/{len(self.files)}")
 
     def zoom_by(self, f):

@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
-# Captura de tela (Wayland). Uso: gvc-screenshot [full|area]
-# Salva em ~/Imagens e copia para a área de transferência quando possível.
+# Captura de tela (Wayland). Uso: gvc-screenshot [full|area|menu]
+# Sem opção, o aplicativo oferece tela inteira, janela ou área selecionada.
 set -euo pipefail
-dir="$HOME/Imagens"
+case "${1:-menu}" in
+  menu) exec gvc-app gvc-screenshot ;;
+esac
+dir="$(xdg-user-dir PICTURES 2>/dev/null || true)"
+if [ -z "$dir" ] || [ "$dir" = "$HOME" ]; then dir="$HOME/Pictures"; fi
 mkdir -p "$dir"
 file="$dir/captura-$(date +%Y%m%d-%H%M%S).png"
 case "${1:-full}" in
   area) geom="$(slurp)" || exit 0; grim -g "$geom" "$file" ;;
   full) grim "$file" ;;
-  *) echo "Uso: gvc-screenshot [full|area]" >&2; exit 1 ;;
+  *) echo "Uso: gvc-screenshot [full|area|menu]" >&2; exit 1 ;;
 esac
 if command -v wl-copy >/dev/null 2>&1; then wl-copy < "$file" || true; fi
 echo "$file"

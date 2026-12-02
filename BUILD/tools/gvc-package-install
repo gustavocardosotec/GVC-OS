@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Instala formatos Linux comuns usados por navegadores e lojas de software."""
+"""Instala pacotes e formatos comuns de aplicativos."""
 import os
 import re
 import shutil
@@ -25,20 +25,20 @@ class PackageInstaller:
         self.window.connect("destroy", Gtk.main_quit)
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         self.window.add(outer)
-        title = Gtk.Label(label="Instalar aplicativo Linux", xalign=0)
+        title = Gtk.Label(label="Instalar aplicativo", xalign=0)
         title.get_style_context().add_class("title")
         outer.pack_start(title, False, False, 0)
         outer.pack_start(
             Gtk.Label(
-                label="Escolha um pacote baixado pelo Chrome ou outro navegador. "
-                      "A instalação de pacotes do sistema pedirá sua autorização.",
+                label="Escolha um pacote ou arquivo de aplicativo. Alguns formatos precisam de componentes adicionais; "
+                      "instaladores do sistema pedem autorização.",
                 xalign=0, wrap=True,
             ),
             False, False, 0,
         )
         row = Gtk.Box(spacing=8)
         self.path = Gtk.Entry()
-        self.path.set_placeholder_text("Arquivo .deb, .rpm, .snap, .flatpakref, .flatpak ou .AppImage")
+        self.path.set_placeholder_text("Escolha um arquivo de aplicativo")
         if source:
             self.path.set_text(source)
         row.pack_start(self.path, True, True, 0)
@@ -51,8 +51,8 @@ class PackageInstaller:
         self.log.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
         self.log.get_buffer().set_text(
             "Compatibilidade: .deb, Flatpak (.flatpakref/.flatpak), Snap (.snap), "
-            "RPM por conversão best-effort e AppImage. Algumas aplicações ainda "
-            "dependem do fabricante, da arquitetura ou de bibliotecas externas."
+            "RPM por conversão, AppImage e alguns instaladores adicionais. A compatibilidade "
+            "varia por aplicativo; drivers e programas dependentes de serviços externos podem não funcionar."
         )
         scroll = Gtk.ScrolledWindow()
         scroll.set_min_content_height(180)
@@ -74,12 +74,12 @@ class PackageInstaller:
 
     def choose_file(self, *_):
         dialog = Gtk.FileChooserDialog(
-            title="Escolher pacote Linux", transient_for=self.window, action=Gtk.FileChooserAction.OPEN,
+            title="Escolher arquivo", transient_for=self.window, action=Gtk.FileChooserAction.OPEN,
         )
         dialog.add_buttons("Cancelar", Gtk.ResponseType.CANCEL, "Abrir", Gtk.ResponseType.ACCEPT)
         file_filter = Gtk.FileFilter()
-        file_filter.set_name("Aplicativos Linux")
-        for pattern in ("*.deb", "*.rpm", "*.snap", "*.flatpak", "*.flatpakref", "*.AppImage", "*.appimage"):
+        file_filter.set_name("Aplicativos")
+        for pattern in ("*.deb", "*.rpm", "*.snap", "*.flatpak", "*.flatpakref", "*.AppImage", "*.appimage", "*.exe"):
             file_filter.add_pattern(pattern)
         dialog.add_filter(file_filter)
         all_files = Gtk.FileFilter()
@@ -114,7 +114,14 @@ class PackageInstaller:
             return ["flatpak", "install", "--user", "--noninteractive", "-y", str(package)]
         if suffix == ".appimage":
             return None
-        raise RuntimeError("Formato não reconhecido. Escolha .deb, .rpm, .snap, .flatpakref, .flatpak ou .AppImage.")
+        if suffix == ".exe":
+            wine = shutil.which("wine")
+            if not wine:
+                raise RuntimeError("O componente de compatibilidade ainda não está instalado. Adicione-o pelo catálogo de aplicativos e tente novamente.")
+            slug = re.sub(r"[^A-Za-z0-9._-]+", "-", package.stem).strip(".-") or "programa"
+            self.wine_prefix = Path.home() / "Applications" / "Compatibilidade" / slug
+            return [wine, str(package)]
+        raise RuntimeError("Este formato de arquivo não é compatível.")
 
     @staticmethod
     def desktop_exec(path):
@@ -161,17 +168,22 @@ class PackageInstaller:
             transient_for=self.window, modal=True, message_type=Gtk.MessageType.WARNING,
             buttons=Gtk.ButtonsType.OK_CANCEL, text="Instalar este aplicativo?",
         )
-        confirm.format_secondary_text(
+        detail = (
+            f"{package.name}\n\nEste arquivo será executado em uma área de compatibilidade própria. "
+            "Compatibilidade parcial: o programa pode não abrir ou pode apresentar funções incompletas. "
+            "Instale apenas arquivos obtidos de uma fonte confiável."
+            if package.suffix.casefold() == ".exe" else
             f"{package.name}\n\nConfie somente em pacotes obtidos do site oficial do desenvolvedor "
             "ou de uma loja conhecida. Pacotes .deb, .rpm e .snap podem executar ações administrativas."
         )
+        confirm.format_secondary_text(detail)
         accepted = confirm.run() == Gtk.ResponseType.OK
         confirm.destroy()
         if not accepted:
             return
         self.install_button.set_sensitive(False)
         self.progress.start()
-        self.status.set_text("Instalando…")
+        self.status.set_text("Preparando aplicativo…" if package.suffix.casefold() == ".exe" else "Instalando…")
         if command is None:
             try:
                 target = self.install_appimage(package)
@@ -183,7 +195,11 @@ class PackageInstaller:
 
         def worker():
             try:
-                result = subprocess.run(command, capture_output=True, text=True, timeout=1800, check=False)
+                env = os.environ.copy()
+                if package.suffix.casefold() == ".exe" and self.wine_prefix:
+                    self.wine_prefix.mkdir(parents=True, exist_ok=True)
+                    env["WINEPREFIX"] = str(self.wine_prefix)
+                result = subprocess.run(command, capture_output=True, text=True, timeout=1800, check=False, env=env)
                 output = (result.stdout + "\n" + result.stderr).strip()
                 GLib.idle_add(self.finish, result.returncode, output or "Processo concluído.")
             except (OSError, subprocess.TimeoutExpired) as exc:

@@ -1,0 +1,19 @@
+#!/bin/sh
+# Abre o instalador do sistema a partir da sessão gráfica live.
+set -eu
+
+if [ "$(id -u)" -eq 0 ]; then
+  exec calamares
+fi
+
+export QT_QPA_PLATFORM=xcb
+if command -v xhost >/dev/null 2>&1 && [ -n "${DISPLAY:-}" ]; then
+  xhost +si:localuser:root >/dev/null 2>&1 || true
+fi
+cleanup() {
+  if command -v xhost >/dev/null 2>&1 && [ -n "${DISPLAY:-}" ]; then
+    xhost -si:localuser:root >/dev/null 2>&1 || true
+  fi
+}
+trap cleanup EXIT HUP INT TERM
+pkexec env DISPLAY="${DISPLAY:-}" XAUTHORITY="${XAUTHORITY:-}" QT_QPA_PLATFORM=xcb calamares

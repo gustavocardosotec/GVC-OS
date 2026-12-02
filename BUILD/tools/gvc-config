@@ -277,7 +277,7 @@ main_menu() {
       "Aparência | modo $(theme_current)" \
       "Áudio | $(audio_summary)" \
       "Rede | $(net_summary)" \
-      "Dock | fixar e desafixar aplicativos" \
+      "Barra de tarefas | fixar e desafixar aplicativos" \
       "Energia | desligar, reiniciar, sair" | menu 'GVC Settings')"
     case "$c" in
       "Horário"*)  time_menu ;;
@@ -286,7 +286,7 @@ main_menu() {
       "Aparência"*) appearance_menu ;;
       "Áudio"*)    audio_menu ;;
       "Rede"*)     network_menu; return 0 ;;
-      "Dock"*)     exec gvc-dock menu ;;
+      "Barra de tarefas"*) exec gvc-dock menu ;;
       "Energia"*)  exec gvc-power ;;
       *) return 0 ;;
     esac

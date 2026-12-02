@@ -7,6 +7,7 @@ Exec=gvc-package-install %f
 TryExec=gvc-package-install
 Icon=system-software-install
 Categories=System;PackageManager;
+NoDisplay=true
 MimeType=application/vnd.debian.binary-package;application/vnd.flatpak.ref;application/vnd.flatpak;application/x-iso9660-appimage;application/vnd.snap;
 Terminal=false
 StartupNotify=true

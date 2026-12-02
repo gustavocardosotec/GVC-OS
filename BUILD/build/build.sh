@@ -21,15 +21,15 @@ WORK_DIR="$ROOT_DIR/work"
 CHROOT_DIR="$WORK_DIR/chroot"
 STAGING_DIR="$WORK_DIR/staging"
 OUT_DIR="$ROOT_DIR/out"
-ISO_PATH="$OUT_DIR/gvc-os-v0.6.0-amd64.iso"
+ISO_PATH="$OUT_DIR/gvc-os-v0.7.0-amd64.iso"
 
 DEBIAN_SUITE="${DEBIAN_SUITE:-trixie}"
 DEBIAN_MIRROR="${DEBIAN_MIRROR:-http://deb.debian.org/debian}"
 EXTRA_PACKAGES="${EXTRA_PACKAGES:-}"
 GVC_WORK_PREINSTALL="${GVC_WORK_PREINSTALL:-1}"
 GVC_FIRMWARE="${GVC_FIRMWARE:-1}"
-GVC_VERSION="0.6.0"
-GVC_RELEASE_NAME="Aurora"
+GVC_VERSION="0.7.0"
+GVC_PRODUCT_VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["version"])' "$ROOT_DIR/apps/version.json")"
 GVC_LIVE_USER="gvc"
 
 log()  { printf '\n\e[1;33m[GVC OS]\e[0m %s\n' "$*"; }
@@ -118,6 +118,10 @@ apt-get update
 apt-get install -y --no-install-recommends zstd initramfs-tools plymouth plymouth-label
 echo 'COMPRESS=zstd' > /etc/initramfs-tools/conf.d/gvc-compress
 
+# Evita perguntas interativas de destino do GRUB durante a criação da imagem live.
+printf 'grub-pc grub-pc/install_devices_empty boolean true\ngrub-efi-amd64 grub-efi-amd64/install_devices_empty boolean true\n' \
+  | debconf-set-selections
+
 # GVC WORK (custo aproximado, valores a medir na ISO real): python3-gi + gir1.2-gtk-3.0 + python3-gi-cairo ~15 MB,
 # gir1.2-poppler-0.18 ~1 MB (libpoppler ja vem com outras libs), python3-openpyxl ~2 MB, fonts-liberation2 ~3 MB.
 apt-get install -y --no-install-recommends \\
@@ -128,11 +132,13 @@ apt-get install -y --no-install-recommends \\
   adwaita-icon-theme librsvg2-common shared-mime-info desktop-file-utils libgtk-3-bin gsettings-desktop-schemas xdg-utils \\
   flatpak snapd libfuse2t64 alien fwupd \\
   mesa-vulkan-drivers libgl1-mesa-dri \\
+  calamares calamares-settings-debian grub-pc grub-efi-amd64 efibootmgr os-prober \\
+  dosfstools btrfs-progs cryptsetup xwayland x11-xserver-utils \\
   fonts-dejavu-core fonts-inter locales sudo ca-certificates curl gnupg nano less procps \\
   python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-poppler-0.18 python3-openpyxl fonts-liberation2 \\
   gir1.2-gstreamer-1.0 python3-gst-1.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good \\
   python3-tk python3-pil python3-cryptography python3-qrcode \
-  rsync alsa-utils ffmpeg mpv 7zip unrar-free xdotool xclip feh sane-utils ufw bluez lxqt-policykit brightnessctl brightness-udev \
+  rsync alsa-utils ffmpeg mpv 7zip unrar-free xdotool xclip feh sane-utils ufw bluez lxqt-policykit brightnessctl brightness-udev libnotify-bin \
   iproute2 iputils-ping pciutils usbutils kmod $EXTRA_PACKAGES
 
 # Firmware e microcódigo de CPU para uma ampla faixa de hardware.
@@ -224,10 +230,10 @@ stage_identity() {
 
   rm -f "$CHROOT_DIR/etc/os-release"
   cat > "$CHROOT_DIR/etc/os-release" <<OSR
-PRETTY_NAME="GVC OS $GVC_VERSION — $GVC_RELEASE_NAME"
+PRETTY_NAME="GVC OS $GVC_PRODUCT_VERSION"
 NAME="GVC OS"
-VERSION_ID="$GVC_VERSION"
-VERSION="$GVC_VERSION — $GVC_RELEASE_NAME"
+VERSION_ID="$GVC_PRODUCT_VERSION"
+VERSION="$GVC_PRODUCT_VERSION"
 VERSION_CODENAME="$DEBIAN_SUITE"
 ID=gvc-os
 ID_LIKE=debian
@@ -297,7 +303,7 @@ stage_files() {
   # Entradas genéricas dos programas-base não aparecem no GVC Menu (o sistema usa as próprias: GVC COMANDS, GVC Explorer)
   local hide
   for hide in foot foot-server footclient pcmanfm-desktop-pref libfm-pref-apps mousepad mousepad-settings \
-      org.xfce.mousepad-settings pavucontrol nm-connection-editor system-config-printer; do
+      org.xfce.mousepad-settings pavucontrol nm-connection-editor system-config-printer calamares-install-debian; do
     if [ -f "$CHROOT_DIR/usr/share/applications/$hide.desktop" ]; then
       # NoDisplay precisa ficar dentro de [Desktop Entry] (e não depois dos grupos [Desktop Action ...])
       grep -q '^NoDisplay=' "$CHROOT_DIR/usr/share/applications/$hide.desktop" || \
@@ -309,6 +315,16 @@ stage_files() {
   for t in "$ROOT_DIR"/tools/*; do
     install -m 755 "$t" "$CHROOT_DIR/usr/local/bin/$(basename "$t")"
   done
+
+  # Identidade e fluxo próprio do instalador em disco.
+  install -d "$CHROOT_DIR/etc/calamares/modules" "$CHROOT_DIR/etc/calamares/branding/gvc"
+  install -m 644 "$ROOT_DIR/config/calamares/settings.conf" "$CHROOT_DIR/etc/calamares/settings.conf"
+  cp "$ROOT_DIR"/config/calamares/modules/*.conf "$CHROOT_DIR/etc/calamares/modules/"
+  cp "$ROOT_DIR"/config/calamares/branding/gvc/* "$CHROOT_DIR/etc/calamares/branding/gvc/"
+  install -m 644 "$ROOT_DIR/assets/logo/gvc-logo-512.png" \
+    "$CHROOT_DIR/etc/calamares/branding/gvc/gvc-logo.png"
+  install -m 644 "$ROOT_DIR/config/applications/gvc-install.desktop" \
+    "$CHROOT_DIR/usr/share/applications/gvc-install.desktop"
 
   # Permissões da sessão live (hora e energia sem senha)
   install -d -m 755 "$CHROOT_DIR/etc/sudoers.d"
@@ -370,14 +386,18 @@ stage_iso() {
 
   cat > "$STAGING_DIR/boot/grub/grub.cfg" <<'GRUBCFG'
 set default=0
-set timeout=3
+set timeout=5
 set color_normal=white/black
 set color_highlight=black/yellow
 
 set gfxpayload=keep
 
-menuentry "GVC OS" {
+menuentry "Experimentar GVC OS" {
   linux  /live/vmlinuz boot=live components quiet splash
+  initrd /live/initrd.img
+}
+menuentry "Instalar GVC OS" {
+  linux  /live/vmlinuz boot=live components quiet splash gvc.install=1
   initrd /live/initrd.img
 }
 menuentry "GVC OS (modo seguro - nomodeset)" {

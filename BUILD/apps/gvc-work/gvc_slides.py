@@ -825,10 +825,26 @@ class SlidesWindow(C.DocWindow):
 
 def main():
     C.init_app("gvc-slides", "gvc-slides", "GVC_Slides.png")
-    win = SlidesWindow()
     files = C.argv_files()
+    choice = None if files else C.document_start(
+        "GVC SLIDES", "Crie uma apresentação em branco ou abra um arquivo salvo.",
+        new_label="Apresentação em branco", templates=("Apresentação de projeto",),
+    )
+    if not files and choice is None:
+        return
+    win = SlidesWindow()
     if files:
         win.open_path(files[0])
+    elif choice[0] == "open":
+        GLib.idle_add(win.action_open)
+    elif choice[0] == "template":
+        items = win.slides[0]["items"]
+        items[0]["text"] = "Projeto"
+        items[1]["text"] = "Objetivo, equipe e data"
+        win.refresh_list()
+        win.sync_toolbar()
+        win.set_modified(True)
+        win.undo.reset()
     C.run(win)
 
 

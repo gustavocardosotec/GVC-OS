@@ -54,7 +54,8 @@ class Note:
         self.job = None
 
     def btn(self, parent, text, cmd, side="left"):
-        b = tk.Label(parent, text=text, bg=parent["bg"], fg="#00000099", font=("Inter", 12), cursor="hand2", padx=6, pady=3)
+        b = tk.Label(parent, text=text, bg=parent["bg"], fg=COLORS[self.d["color"]][2],
+                     font=("Inter", 12), cursor="hand2", padx=6, pady=3)
         b.pack(side=side)
         b.bind("<Button-1>", lambda e: cmd())
         return b

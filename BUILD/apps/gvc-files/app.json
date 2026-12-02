@@ -4,6 +4,8 @@
   "icon": "icon.png",
   "exec": "python3 main.py",
   "category": "Utilitários",
-  "description": "Compactador e extrator visual: zip, tar.gz, 7z e rar",
-  "version": "1.0.0"
+  "description": "Compacte e extraia arquivos ZIP, TAR, 7Z e RAR",
+  "version": "1.0.0",
+  "no_display": true,
+  "mime_types": ["application/zip", "application/x-tar", "application/gzip", "application/x-gzip", "application/x-7z-compressed", "application/vnd.rar", "application/x-rar"]
 }

@@ -1,4 +1,4 @@
-# GVC OS Aurora: logo em fundo preto e progresso real do boot.
+# GVC OS: logo em fundo preto e progresso real do boot.
 Window.SetBackgroundTopColor(0.008, 0.012, 0.020);
 Window.SetBackgroundBottomColor(0.008, 0.012, 0.020);
 

@@ -1,13 +1,16 @@
-# GVC OS - sessão labwc: ambiente, fundo, dock e barra superior.
+# GVC OS - sessão labwc: ambiente, área de trabalho e barra de tarefas.
 # Este arquivo é executado pelo labwc como shell script a cada início de sessão.
 mkdir -p "$HOME/.cache"
 
 # Ambiente para serviços D-Bus / systemd --user
 dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE >/dev/null 2>&1 &
 
-# Pastas padrão (Documentos, Música e Modelos) usadas pelo GVC Explorer e GVC WORK
-xdg-user-dirs-update >/dev/null 2>&1 || true
-gvc-templates >>"$HOME/.cache/gvc-templates.log" 2>&1 || true
+# A área de trabalho é a única pasta especial criada no perfil novo. As demais
+# categorias aparecem no Explorer sem criar pastas vazias no diretório pessoal.
+gvc-desktop-setup >>"$HOME/.cache/gvc-desktop.log" 2>&1 || true
+pcmanfm --desktop --profile=gvc-explorer >>"$HOME/.cache/gvc-desktop.log" 2>&1 </dev/null &
+setsid gvc-app gvc-clipboard --watch >>"$HOME/.cache/gvc-clipboard.log" 2>&1 </dev/null &
+setsid gvc-app gvc-app-store --updates-only >>"$HOME/.cache/gvc-updater.log" 2>&1 </dev/null &
 
 # Papel de parede
 gvc-wallpaper start >/dev/null 2>&1 || true
@@ -18,9 +21,14 @@ if command -v lxqt-policykit-agent >/dev/null 2>&1; then
 fi
 
 # Tela de boas-vindas sem senha. Enter/clique continua; após 8 segundos entra automaticamente.
-# A barra superior e a dock iniciam logo depois para não aparecerem por cima da tela inicial.
+# As barras iniciam depois da tela de boas-vindas para não cobri-la.
 gvc-welcome >>"$HOME/.cache/gvc-welcome.log" 2>&1 || true
 gvc-idle-lock start >/dev/null 2>&1 || true
 
-# Barra superior + dock inferior. O supervisor tem trava única e reinicia a Waybar se ela falhar.
+# Barra superior + barra de tarefas inferior. O supervisor reinicia a Waybar se ela falhar.
 setsid gvc-dock start >>"$HOME/.cache/gvc-dock.log" 2>&1 </dev/null &
+
+# O instalador é iniciado quando o usuário escolhe a opção de instalação no menu de boot.
+if grep -qw 'gvc.install=1' /proc/cmdline; then
+  (sleep 3; gvc-install) >>"$HOME/.cache/gvc-install.log" 2>&1 </dev/null &
+fi

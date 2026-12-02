@@ -30,8 +30,7 @@ def pictures_dir():
             return out
     except Exception:
         pass
-    p = os.path.expanduser("~/Imagens")
-    return p if os.path.isdir(p) else os.path.expanduser("~/Pictures") if os.path.isdir(os.path.expanduser("~/Pictures")) else p
+    return os.path.expanduser("~/Pictures")
 
 
 def active_window_box():

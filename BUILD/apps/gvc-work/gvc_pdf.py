@@ -479,12 +479,19 @@ C_ORANGE = _rgba(C.ORANGE, 0.55)
 
 def main():
     C.init_app("gvc-pdf", "gvc-pdf", "GVC_PDF.png")
+    files = C.argv_files()
+    choice = None if files else C.document_start(
+        "GVC PDF", "Abra e leia documentos PDF salvos no computador.", open_only=True,
+    )
+    if not files and choice is None:
+        return
     win = PdfWindow()
     win.connect("destroy", Gtk.main_quit)
     win.show_all()
-    files = C.argv_files()
     if files:  # abre depois de mostrar a janela, para o "ajustar à largura" usar o tamanho real
         GLib.idle_add(lambda: (win.open_path(files[0]), False)[1])
+    elif choice[0] == "open":
+        GLib.idle_add(win.action_open)
     Gtk.main()
 
 

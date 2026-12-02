@@ -7,4 +7,5 @@ Exec=gvc-settings
 Icon=gvc-settings
 Terminal=false
 Categories=Settings;
+NoDisplay=true
 StartupWMClass=gvc-settings

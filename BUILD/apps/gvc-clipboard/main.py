@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """GVC Clipboard - histórico da área de transferência com busca e favoritos."""
 import datetime as dt
+import fcntl
 import os
+import shutil
+import subprocess
 import sys
 import tkinter as tk
+import time
 from tkinter import ttk
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -20,8 +24,8 @@ class Clip:
         self.root = T.setup("GVC Clipboard", 560, 640, (420, 420))
         self.path = os.path.join(T.data_dir(APP), "history.json")
         self.items = T.load_json(self.path, [])   # {"text","pin","ts"}
-        self.last = ""
         self.only_pins = False
+        self.history_mtime = 0
         self._build()
         self.render()
         self.poll()
@@ -31,7 +35,7 @@ class Clip:
         r = self.root
         top = ttk.Frame(r)
         top.pack(fill="x", padx=16, pady=(14, 6))
-        T.header(top, "Clipboard", "Clique em um item para copiar").pack(side="left")
+        T.header(top, "Área de transferência", "Clique em um item para copiar").pack(side="left")
         T.Button(top, "Limpar", self.clear_unpinned, "danger", width=70).pack(side="right")
         self.pin_btn = T.Button(top, "★ Fixados", self.toggle_pins, width=90)
         self.pin_btn.pack(side="right", padx=8)
@@ -57,12 +61,13 @@ class Clip:
     # ---------- monitor ----------
     def poll(self):
         try:
-            t = self.root.clipboard_get()
-        except tk.TclError:
-            t = ""
-        if t and t != self.last and t.strip():
-            self.last = t
-            self.add(t[:MAX_LEN])
+            modified = os.path.getmtime(self.path)
+            if modified != self.history_mtime:
+                self.history_mtime = modified
+                self.items = T.load_json(self.path, [])
+                self.render()
+        except OSError:
+            pass
         self.root.after(600, self.poll)
 
     def add(self, text):
@@ -150,4 +155,47 @@ class Clip:
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "--watch":
+        def record_clipboard():
+            cache = os.path.expanduser("~/.cache")
+            os.makedirs(cache, exist_ok=True)
+            lock_path = os.path.join(cache, "gvc-clipboard-watch.lock")
+            with open(lock_path, "w", encoding="utf-8") as lock_file:
+                try:
+                    fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    return 0
+                history_path = os.path.join(T.data_dir(APP), "history.json")
+                last = ""
+                while True:
+                    try:
+                        if shutil.which("wl-paste"):
+                            result = subprocess.run(["wl-paste", "--no-newline", "--type", "text/plain"],
+                                                   capture_output=True, text=True, timeout=3)
+                            text = result.stdout if result.returncode == 0 else ""
+                        elif shutil.which("xclip"):
+                            result = subprocess.run(["xclip", "-selection", "clipboard", "-o"],
+                                                   capture_output=True, text=True, timeout=3)
+                            text = result.stdout if result.returncode == 0 else ""
+                        else:
+                            text = ""
+                        if text and text.strip() and text != last:
+                            last = text[:MAX_LEN]
+                            items = T.load_json(history_path, [])
+                            now = dt.datetime.now().isoformat(timespec="seconds")
+                            match = next((item for item in items if item.get("text") == last), None)
+                            if match:
+                                items.remove(match)
+                                match["ts"] = now
+                                items.insert(0, match)
+                            else:
+                                items.insert(0, {"text": last, "pin": False, "ts": now})
+                            pinned = [item for item in items if item.get("pin")]
+                            recent = [item for item in items if not item.get("pin")][:MAX_ITEMS]
+                            T.save_json(history_path, pinned + recent)
+                    except (OSError, subprocess.TimeoutExpired):
+                        pass
+                    time.sleep(0.8)
+
+        raise SystemExit(record_clipboard())
     Clip()

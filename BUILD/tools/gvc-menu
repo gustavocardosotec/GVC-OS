@@ -30,8 +30,8 @@ DEFAULT_WALLPAPER = Path("/usr/share/backgrounds/gvc-os/wallpaper.png")
 REDUCE_TRANSPARENCY_FILE = Path.home() / ".config/gvc-os/reduce-transparency"
 REDUCE_MOTION_FILE = Path.home() / ".config/gvc-os/reduce-motion"
 # Apps do próprio GVC OS aparecem primeiro, nesta ordem.
-FIRST = ("gvc-files", "gvc-docs", "gvc-sheets", "gvc-slides", "gvc-explorer", "gvc-work",
-         "gvc-pdf", "gvc-notes", "gvc-songs", "gvc-comands", "gvc-settings")
+FIRST = ("gvc-app-store", "gvc-explorer", "gvc-docs", "gvc-sheets", "gvc-slides",
+         "google-chrome", "gvc-notes", "gvc-calculadora", "gvc-mail", "gvc-maps")
 CORE_CATEGORIES = {
     "gvc-explorer": "Sistema", "gvc-files": "Utilitários", "gvc-work": "Produtividade",
     "gvc-docs": "Escritório", "gvc-sheets": "Escritório", "gvc-slides": "Escritório",
@@ -259,7 +259,7 @@ class AppButton(Gtk.Button):
 
 class Launcher(Gtk.Window):
     def __init__(self):
-        super().__init__(title="GVC Menu")
+        super().__init__(title="Menu Iniciar")
         global MENU_INSTANCE
         MENU_INSTANCE = self
         self.set_default_size(1280, 800)
@@ -398,10 +398,6 @@ class Launcher(Gtk.Window):
         show_all.get_style_context().add_class("gvc-flat")
         show_all.connect("clicked", lambda *_: self.notebook.set_current_page(1))
         home_actions.pack_start(show_all, False, False, 0)
-        settings = Gtk.Button(label="Configurações")
-        settings.get_style_context().add_class("gvc-flat")
-        settings.connect("clicked", self.launch_settings)
-        home_actions.pack_start(settings, False, False, 0)
         home_page.pack_start(home_actions, False, False, 0)
         home_scroll = Gtk.ScrolledWindow()
         home_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -413,8 +409,19 @@ class Launcher(Gtk.Window):
         self.page_dots = Gtk.Label(label="●   ○")
         self.page_dots.get_style_context().add_class("page-dots")
         root.pack_start(self.page_dots, False, False, 0)
-        footer = Gtk.Label(label="Clique para abrir · botão direito para fixar na dock · Esc fecha", xalign=0)
-        footer.get_style_context().add_class("muted")
+        footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        hint = Gtk.Label(label="Clique para abrir · botão direito para fixar na barra de tarefas · Esc fecha", xalign=0)
+        hint.get_style_context().add_class("muted")
+        hint.set_hexpand(True)
+        footer.pack_start(hint, True, True, 0)
+        settings = Gtk.Button(label="Configurações")
+        settings.get_style_context().add_class("gvc-flat")
+        settings.connect("clicked", self.launch_settings)
+        footer.pack_end(settings, False, False, 0)
+        power = Gtk.Button(label="Energia")
+        power.get_style_context().add_class("gvc-flat")
+        power.connect("clicked", self.launch_power)
+        footer.pack_end(power, False, False, 0)
         root.pack_start(footer, False, False, 0)
         self.closing = False
         self.fade_step = 0
@@ -488,9 +495,22 @@ class Launcher(Gtk.Window):
             return []
 
     def launch_settings(self, *_args):
-        app = self.apps_by_id.get("gvc-settings")
-        if app:
-            self.launch_app(None, app)
+        try:
+            subprocess.Popen(["gvc-settings"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+        except OSError as exc:
+            self.error(str(exc))
+            return
+        self.close_animated()
+
+    def launch_power(self, *_args):
+        try:
+            subprocess.Popen(["gvc-power"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+        except OSError as exc:
+            self.error(str(exc))
+            return
+        self.close_animated()
 
     # Fecha ao perder o foco (clicar fora), mas só depois de a janela ganhar o foco uma vez.
     def arm_focus_out(self):
@@ -613,7 +633,7 @@ class Launcher(Gtk.Window):
         location.connect("activate", self.run_dock_action, "location", identity)
         menu.append(location)
         menu.append(Gtk.SeparatorMenuItem())
-        label = "Desafixar da dock" if self.app_is_pinned(identity) else "Fixar na dock"
+        label = "Desafixar da barra de tarefas" if self.app_is_pinned(identity) else "Fixar na barra de tarefas"
         pin = Gtk.MenuItem(label=label)
         pin.connect("activate", self.run_dock_action, "toggle", identity)
         menu.append(pin)

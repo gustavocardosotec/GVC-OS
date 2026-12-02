@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Instalar GVC OS
+Comment=Instalar o GVC OS neste computador
+Exec=gvc-install
+Icon=system-software-install
+Terminal=false
+Categories=System;Settings;
+StartupNotify=true

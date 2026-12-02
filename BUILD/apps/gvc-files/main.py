@@ -101,13 +101,15 @@ def list_archive(path):
 
 
 class Files:
-    def __init__(self):
+    def __init__(self, initial_archive=None):
         self.root = T.setup("GVC Arquivos", 900, 640, (760, 520))
         self.cfg_path = os.path.join(T.data_dir(APP), "config.json")
         self.cfg = T.load_json(self.cfg_path, {"last_dir": os.path.expanduser("~")})
         self.sources = []
         self.arch = ""
         self._build()
+        if initial_archive and os.path.isfile(initial_archive):
+            self.open_archive(initial_archive)
         self.root.mainloop()
 
     def _build(self):
@@ -249,9 +251,11 @@ class Files:
             raise RuntimeError(p.stderr.strip() or p.stdout.strip()[-300:])
 
     # ---------- extrair ----------
-    def open_archive(self):
-        f = filedialog.askopenfilename(parent=self.root, initialdir=self.cfg["last_dir"],
-                                       filetypes=[("Arquivos compactados", "*.zip *.tar *.tar.gz *.tgz *.tar.bz2 *.tar.xz *.7z *.rar"), ("Todos", "*")])
+    def open_archive(self, initial_archive=None):
+        f = initial_archive or filedialog.askopenfilename(
+            parent=self.root, initialdir=self.cfg["last_dir"],
+            filetypes=[("Arquivos compactados", "*.zip *.tar *.tar.gz *.tgz *.tar.bz2 *.tar.xz *.7z *.rar"), ("Todos", "*")]
+        )
         if not f:
             return
         self.cfg["last_dir"] = os.path.dirname(f)
@@ -311,4 +315,4 @@ class Files:
 
 
 if __name__ == "__main__":
-    Files()
+    Files(os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else None)

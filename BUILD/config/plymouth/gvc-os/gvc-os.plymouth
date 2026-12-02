@@ -1,6 +1,6 @@
 [Plymouth Theme]
 Name=GVC OS
-Description=GVC OS Aurora: logo centralizada e progresso real do boot
+Description=GVC OS: logo centralizada e progresso real do boot
 ModuleName=script
 
 [script]

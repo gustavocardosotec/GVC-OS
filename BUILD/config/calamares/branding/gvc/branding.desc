@@ -1,0 +1,27 @@
+---
+componentName: gvc
+welcomeStyleCalamares: true
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 900px,640px
+windowPlacement: center
+strings:
+  productName: GVC OS
+  shortProductName: GVC OS
+  version: "1.0"
+  shortVersion: "1.0"
+  versionedName: GVC OS 1.0
+  shortVersionedName: GVC OS 1.0
+  bootloaderEntryName: GVC OS
+  productUrl: https://www.instagram.com/gvc.dev/
+images:
+  productLogo: gvc-logo.png
+  productIcon: gvc-logo.png
+sidebar: widget
+navigation: widget
+style:
+  SidebarBackground: "#171923"
+  SidebarText: "#FFFFFF"
+  SidebarTextCurrent: "#FFFFFF"
+  SidebarBackgroundCurrent: "#3A315C"
+slideshowAPI: 2

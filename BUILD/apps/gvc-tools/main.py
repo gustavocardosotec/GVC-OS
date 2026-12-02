@@ -7,6 +7,7 @@ import math
 import os
 import re
 import struct
+import subprocess
 import sys
 import tkinter as tk
 import uuid
@@ -125,7 +126,7 @@ class Tools:
         nb = ttk.Notebook(self.root)
         nb.pack(fill="both", expand=True, padx=14, pady=14)
         self.pages = {}
-        for k, t in (("qr", "QR Code"), ("color", "Cores"), ("count", "Contador"), ("hash", "UUID / Hash"), ("ohm", "Elétrica")):
+        for k, t in (("qr", "QR Code"), ("color", "Cores"), ("count", "Contador"), ("hash", "UUID / Hash"), ("ohm", "Elétrica"), ("more", "Mais ferramentas")):
             f = ttk.Frame(nb)
             nb.add(f, text=f"  {t}  ")
             self.pages[k] = f
@@ -134,7 +135,36 @@ class Tools:
         self.ui_count(self.pages["count"])
         self.ui_hash(self.pages["hash"])
         self.ui_ohm(self.pages["ohm"])
+        self.ui_more(self.pages["more"])
         self.root.mainloop()
+
+    def ui_more(self, page):
+        ttk.Label(page, text="Ferramentas do GVC OS", font=T.FONT_B).pack(anchor="w", padx=16, pady=(16, 4))
+        ttk.Label(page, text="Utilitários menores ficam reunidos aqui para manter o Menu Iniciar organizado.",
+                  style="Muted.TLabel", wraplength=720).pack(anchor="w", padx=16, pady=(0, 10))
+        tools = (
+            ("Arquivos compactados", "Criar, abrir e extrair arquivos ZIP, TAR, 7Z e RAR.", ["gvc-app", "gvc-files"]),
+            ("GVC Backup", "Copiar e restaurar arquivos pessoais.", ["gvc-app", "gvc-backup"]),
+            ("GVC Cleaner", "Revisar caches e arquivos temporários antes de removê-los.", ["gvc-app", "gvc-cleaner"]),
+            ("GVC Songs", "Organizar e reproduzir músicas locais.", ["gvc-songs"]),
+            ("Gravador de voz", "Gravar áudio do microfone.", ["gvc-app", "gvc-gravador-de-voz"]),
+            ("Gravador de vídeo", "Gravar a tela ou uma webcam.", ["gvc-app", "gvc-video-recorder"]),
+            ("Reprodutor de mídia", "Abrir arquivos de áudio e vídeo.", ["gvc-app", "gvc-media-player"]),
+        )
+        for name, description, command in tools:
+            row = ttk.Frame(page)
+            row.pack(fill="x", padx=16, pady=4)
+            info = ttk.Frame(row)
+            info.pack(side="left", fill="x", expand=True)
+            ttk.Label(info, text=name, font=T.FONT_B).pack(anchor="w")
+            ttk.Label(info, text=description, style="Muted.TLabel", wraplength=600).pack(anchor="w")
+            T.Button(row, "Abrir", lambda cmd=command: self.launch_tool(cmd), width=88).pack(side="right", padx=(8, 0))
+
+    def launch_tool(self, command):
+        try:
+            subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError as exc:
+            T.toast(self.root, f"Não foi possível abrir: {exc}")
 
     def copy(self, s, msg="Copiado"):
         self.root.clipboard_clear()

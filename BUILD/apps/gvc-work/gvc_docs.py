@@ -847,10 +847,25 @@ class DocsWindow(C.DocWindow):
 
 def main():
     C.init_app("gvc-docs", "gvc-docs", "GVC_Docs.png")
-    win = DocsWindow()
     files = C.argv_files()
+    choice = None if files else C.document_start(
+        "GVC DOCS", "Crie um documento, use um modelo inicial ou abra um arquivo salvo.",
+        templates=("Currículo básico", "Carta simples"),
+    )
+    if not files and choice is None:
+        return
+    win = DocsWindow()
     if files:
         win.open_path(files[0])
+    elif choice[0] == "open":
+        GLib.idle_add(win.action_open)
+    elif choice[0] == "template":
+        starters = {
+            "Currículo básico": "CURRÍCULO\n\nNome completo\nCidade · Telefone · E-mail\n\nOBJETIVO PROFISSIONAL\nEscreva aqui o objetivo da candidatura.\n\nEXPERIÊNCIA\nCargo · Empresa · Período\nDescreva suas principais atividades e resultados.\n\nFORMAÇÃO\nCurso · Instituição · Ano\n\nHABILIDADES\nInclua conhecimentos e competências relevantes.",
+            "Carta simples": "Cidade, data\n\nÀ pessoa responsável,\n\nEscreva aqui a mensagem.\n\nAtenciosamente,\n\nSeu nome",
+        }
+        win.buf.set_text(starters[choice[1]])
+        win.set_modified(True)
     C.run(win)
 
 

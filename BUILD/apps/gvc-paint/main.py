@@ -181,7 +181,7 @@ class Paint:
     def redraw(self):
         c = self.cv
         c.delete("all")
-        c.create_rectangle(12, 12, self.W + 12, self.H + 12, fill="#00000033", outline="")
+        c.create_rectangle(12, 12, self.W + 12, self.H + 12, fill="#D5DAE3", outline="")
         self.photo = self.pil_photo(self.base)
         c.create_image(10, 10, image=self.photo, anchor="nw")
         for op in self.ops:

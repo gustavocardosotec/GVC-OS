@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=GVC Menu
+Name=Menu Iniciar
 Comment=Busca e abertura de aplicativos em um clique
 Exec=gvc-menu
 Icon=gvc-menu

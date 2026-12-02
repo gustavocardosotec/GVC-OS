@@ -1050,10 +1050,30 @@ class SheetsWindow(C.DocWindow):
 
 def main():
     C.init_app("gvc-sheets", "gvc-sheets", "GVC_Sheets.png")
+    files = C.argv_files()
+    choice = None if files else C.document_start(
+        "GVC SHEETS", "Comece uma planilha do zero, use uma estrutura simples ou abra um arquivo existente.",
+        new_label="Planilha em branco", templates=("Orçamento mensal",),
+    )
+    if not files and choice is None:
+        return
     win = SheetsWindow()
-    f = C.argv_files()
-    if f:
-        win.open_path(f[0])
+    if files:
+        win.open_path(files[0])
+    elif choice[0] == "open":
+        GLib.idle_add(win.action_open)
+    elif choice[0] == "template":
+        win.cells.update({
+            (0, 0): "Categoria", (0, 1): "Valor",
+            (1, 0): "Moradia", (1, 1): "0",
+            (2, 0): "Alimentação", (2, 1): "0",
+            (3, 0): "Transporte", (3, 1): "0",
+            (4, 0): "Outros", (4, 1): "0",
+            (5, 0): "Total", (5, 1): "=B2+B3+B4+B5",
+        })
+        win.refresh_ui()
+        win.set_modified(True)
+        win.undo.reset()
     C.run(win)
 
 

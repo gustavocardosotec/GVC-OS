@@ -16,9 +16,9 @@
 
     "keyboard-state": {
       "numlock": false,
-      "capslock": true,
+      "capslock": false,
       "scrolllock": true,
-      "format": { "capslock": "Caps Lock", "scrolllock": "Scroll Lock" }
+      "format": { "scrolllock": "Scroll Lock" }
     },
     "tray": { "icon-size": 16, "spacing": 8 },
     "network": {
@@ -47,20 +47,19 @@
     }
   },
   {
-    "name": "dock",
+    "name": "taskbar",
     "layer": "top",
     "position": "bottom",
-    "height": 90,
+    "height": 78,
     "spacing": 2,
-    "exclusive": false,
+    "exclusive": true,
     "passthrough": false,
     "modules-left": [],
-    "modules-center": ["image#start", __PIN_NAMES__ "custom/dsep", "wlr/taskbar"],
+    "modules-center": ["image#start", __PIN_NAMES__ "wlr/taskbar"],
     "modules-right": [],
 
-    "image#start": { "path": __START_ICON__, "size": 62, "tooltip-format": "GVC Menu", "on-click": "gvc-menu" },
+    "image#start": { "path": __START_ICON__, "size": 62, "tooltip-format": "Menu Iniciar", "on-click": "gvc-menu" },
 __PIN_DEFS__
-    "custom/dsep": { "format": " ", "tooltip": false },
     "wlr/taskbar": {
       "format": "{icon}",
       "icon-size": 46,

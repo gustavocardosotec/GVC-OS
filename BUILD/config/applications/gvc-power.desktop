@@ -6,3 +6,4 @@ Exec=gvc-power
 Icon=gvc-power
 Terminal=false
 Categories=System;
+NoDisplay=true

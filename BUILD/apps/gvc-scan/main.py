@@ -26,7 +26,7 @@ PAGE = {"Área máxima": None, "A4": (210, 297), "Carta": (216, 279), "10×15 cm
 
 
 def pictures_dir():
-    p = os.path.expanduser("~/Imagens")
+    p = os.path.expanduser("~/Pictures")
     return p if os.path.isdir(p) else os.path.expanduser("~")
 
 

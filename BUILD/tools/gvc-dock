@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # =============================================================================
-# gvc-dock - barra inferior flutuante do GVC OS (inspiração macOS)
-# Barra superior com status do sistema e dock inferior centralizada com GVC Menu,
+# gvc-dock - barra de tarefas flutuante do GVC OS (inspiração macOS)
+# Barra superior com status do sistema e barra inferior centralizada com GVC Menu,
 # apps fixados e janelas abertas.
 #
 #   gvc-dock start      gera a configuração da Waybar e inicia a barra
 #   gvc-dock apply      regenera a configuração e reinicia a barra
 #   gvc-dock menu       menu gráfico: fixar / desafixar aplicativos
-#   gvc-dock context ID menu de contexto de um aplicativo da dock
+#   gvc-dock context ID menu de contexto de um aplicativo da barra
 #   gvc-dock toggle ID  fixa ou desafixa um aplicativo
 #   gvc-dock location ID abre no GVC Explorer a pasta do atalho do app
 #   gvc-dock add        escolhe um aplicativo (entre todos) para fixar
@@ -23,7 +23,7 @@ PINNED="$CONF_DIR/pinned.list"
 BAR_CONF="${GVC_WAYBAR_CONFIG:-$HOME/.config/waybar/config.jsonc}"
 TEMPLATE="${GVC_WAYBAR_TEMPLATE:-/usr/share/gvc-os/waybar/config.template.jsonc}"
 ICON_DIR="${GVC_ICON_DIR:-/usr/share/gvc-os/icons}"
-DEFAULT_PINNED=(gvc-files gvc-docs gvc-sheets gvc-slides)
+DEFAULT_PINNED=(gvc-app-store gvc-explorer gvc-docs gvc-sheets gvc-slides google-chrome)
 APP_DIRS=(/usr/share/applications /usr/local/share/applications
           /var/lib/flatpak/exports/share/applications
           "$HOME/.local/share/flatpak/exports/share/applications"
@@ -50,6 +50,7 @@ resolve_icon() {
   local id="$1" f="$2" icon base cands pick
   case "$id" in
     gvc-menu)   printf '%s' "$ICON_DIR/apps/GVC_Menu.png"; return ;;
+    gvc-app-store) printf '%s' "/usr/share/icons/hicolor/512x512/apps/gvc-app-store.png"; return ;;
     gvc-comands) printf '%s' "$ICON_DIR/apps/GVC_COMANDS.png"; return ;;
     gvc-settings|gvc-config) printf '%s' "$ICON_DIR/apps/GVC_Settings.png"; return ;;
     gvc-explorer|pcmanfm) printf '%s' "$ICON_DIR/apps/GVC_Explorer.png"; return ;;
@@ -59,6 +60,10 @@ resolve_icon() {
     gvc-slides) printf '%s' "$ICON_DIR/apps/GVC_Slides.png"; return ;;
     gvc-pdf)    printf '%s' "$ICON_DIR/apps/GVC_PDF.png"; return ;;
     gvc-notes)  printf '%s' "$ICON_DIR/apps/GVC_Notes.png"; return ;;
+    google-chrome|google-chrome-stable)
+      if [ -f /usr/share/pixmaps/google-chrome.png ]; then printf '%s' /usr/share/pixmaps/google-chrome.png
+      else printf '%s' "$ICON_DIR/apps.png"; fi
+      return ;;
     gvc-songs)  printf '%s' "$ICON_DIR/apps/GVC_Songs.png"; return ;;
   esac
   icon="$(desktop_field "$f" Icon)"
@@ -99,6 +104,7 @@ generate_config() {
     [ -n "$id" ] || continue
     [[ "$id" =~ ^[A-Za-z0-9._@+-]+$ ]] || continue
     f="$(desktop_file "$id")" || continue
+    ignores+=", $(json_quote "$id")"
     icon="$(resolve_icon "$id" "$f")"
     [ -f "$icon" ] || icon="$ICON_DIR/apps.png"
     icon_json="$(json_quote "$icon")"
@@ -202,7 +208,7 @@ cmd_list() {
 
 cmd_add() {
   local choice id
-  choice="$(list_apps | cut -f1 | wofi_pick 'Fixar na dock')"
+  choice="$(list_apps | cut -f1 | wofi_pick 'Fixar na barra de tarefas')"
   [ -n "$choice" ] || return 0
   id="$(list_apps | awk -F'\t' -v n="$choice" '$1 == n {print $2; exit}')"
   [ -n "$id" ] || return 0
@@ -217,7 +223,7 @@ cmd_remove() {
   choice="$(while IFS= read -r id; do
               if f="$(desktop_file "$id")"; then label="$(desktop_field "$f" Name)"; else label="$id"; fi
               printf '%s\t%s\n' "$label" "$id"
-            done < <(pinned_ids) | cut -f1 | wofi_pick 'Desafixar da dock')"
+            done < <(pinned_ids) | cut -f1 | wofi_pick 'Desafixar da barra de tarefas')"
   [ -n "$choice" ] || return 0
   target=""
   while IFS= read -r id; do
@@ -246,6 +252,28 @@ cmd_toggle_id() {
   cmd_apply
 }
 
+cmd_move() {
+  local id="${1:-}" direction="${2:-}" i found=-1 next
+  valid_app_id "$id" || { echo "ID de aplicativo inválido." >&2; return 2; }
+  case "$direction" in up|down) ;; *) echo "Use: gvc-dock move ID up|down" >&2; return 2 ;; esac
+  ensure_pinned
+  local -a ids=()
+  mapfile -t ids < <(pinned_ids)
+  for i in "${!ids[@]}"; do
+    if [ "${ids[$i]}" = "$id" ]; then found="$i"; break; fi
+  done
+  [ "$found" -ge 0 ] || { echo "O aplicativo não está fixado." >&2; return 1; }
+  next="$found"
+  if [ "$direction" = up ]; then next=$((found - 1)); else next=$((found + 1)); fi
+  [ "$next" -ge 0 ] && [ "$next" -lt "${#ids[@]}" ] || return 0
+  local swap="${ids[$found]}"
+  ids[$found]="${ids[$next]}"
+  ids[$next]="$swap"
+  printf '%s\n' "${ids[@]}" > "$PINNED.tmp"
+  mv "$PINNED.tmp" "$PINNED"
+  cmd_apply
+}
+
 cmd_location() {
   local id="${1:-}" file
   valid_app_id "$id" || { echo "ID de aplicativo inválido." >&2; return 2; }
@@ -265,7 +293,7 @@ cmd_context() {
   valid_app_id "$id" || { echo "ID de aplicativo inválido." >&2; return 2; }
   file="$(desktop_file "$id")" || { echo "Atalho do aplicativo não encontrado: $id" >&2; return 1; }
   name="$(desktop_field "$file" Name)"
-  if pinned_ids | grep -qxF -- "$id"; then action="Desafixar da dock"; else action="Fixar na dock"; fi
+  if pinned_ids | grep -qxF -- "$id"; then action="Desafixar da barra de tarefas"; else action="Fixar na barra de tarefas"; fi
   choice="$(printf '%s\n' "Abrir aplicativo" "Ver local do aplicativo" "$action" | wofi_pick "Opções — $name")"
   case "$choice" in
     "Abrir aplicativo") setsid gio launch "$file" >/dev/null 2>&1 </dev/null & ;;
@@ -281,7 +309,7 @@ cmd_reset() {
 
 cmd_menu() {
   local c
-  c="$(printf '%s\n' "Fixar aplicativo na dock" "Desafixar aplicativo" "Restaurar padrão" "Voltar" | wofi_pick 'Dock')"
+  c="$(printf '%s\n' "Fixar aplicativo na barra de tarefas" "Desafixar aplicativo" "Restaurar padrão" "Voltar" | wofi_pick 'Barra de tarefas')"
   case "$c" in
     "Fixar"*)     cmd_add ;;
     "Desafixar"*) cmd_remove ;;
@@ -297,6 +325,7 @@ case "${1:-}" in
   menu)   cmd_menu ;;
   context) cmd_context "${2:-}" ;;
   toggle) cmd_toggle_id "${2:-}" ;;
+  move) cmd_move "${2:-}" "${3:-}" ;;
   location) cmd_location "${2:-}" ;;
   add)    cmd_add ;;
   remove) cmd_remove ;;

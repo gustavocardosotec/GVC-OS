@@ -14,15 +14,14 @@ window#waybar.menubar #image { padding: 0 10px; }
 #keyboard-state label.unlocked { font-size: 0; padding: 0; margin: 0; min-width: 0; color: transparent; background: transparent; }
 #custom-battery.warning { color: #f7c96b; } #custom-battery.critical, #network.disconnected, #pulseaudio.muted { color: #ff8b84; }
 
-/* ---- Dock inferior (cápsula flutuante) ---- */
-window#waybar.dock { background: transparent; }
-window#waybar.dock .modules-center { background: rgba(28,32,44,.58); border: 1px solid rgba(255,255,255,.16); border-radius: 24px; padding: 5px 12px; margin-bottom: 10px; box-shadow: 0 20px 60px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.15); }
-window#waybar.dock #image { padding: 0 3px; margin: 2px 2px; border-radius: 18px; background: transparent; transition: background-color 180ms ease, box-shadow 180ms ease; }
-window#waybar.dock #image:hover { background: rgba(255,255,255,.16); box-shadow: 0 4px 14px rgba(0,0,0,.35); }
-window#waybar.dock #image:active { background: rgba(255,255,255,.24); }
-window#waybar.dock #custom-dsep { min-width: 1px; margin: 12px 8px; background: rgba(255,255,255,.26); }
-window#waybar.dock #taskbar button { padding: 5px 7px; margin: 2px 2px; border-radius: 16px; border-bottom: 3px solid transparent; background: transparent; color: #f4f6fb; transition: background-color 180ms ease, border-color 180ms ease; }
-window#waybar.dock #taskbar button:hover { background: rgba(255,255,255,.16); }
-window#waybar.dock #taskbar button.active { background: rgba(118,170,255,.20); border-bottom-color: rgba(255,255,255,.92); }
+/* ---- Barra de tarefas inferior (cápsula flutuante) ---- */
+window#waybar.taskbar { background: transparent; }
+window#waybar.taskbar .modules-center { background: rgba(28,32,44,.58); border: 1px solid rgba(255,255,255,.16); border-radius: 24px; padding: 5px 12px; margin-bottom: 10px; box-shadow: 0 20px 60px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.15); }
+window#waybar.taskbar #image { padding: 0 3px; margin: 2px 2px; border-radius: 18px; background: transparent; transition: background-color 180ms ease, box-shadow 180ms ease; }
+window#waybar.taskbar #image:hover { background: rgba(255,255,255,.16); box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+window#waybar.taskbar #image:active { background: rgba(255,255,255,.24); }
+window#waybar.taskbar #taskbar button { padding: 5px 7px; margin: 2px 2px; border-radius: 16px; border-bottom: 3px solid transparent; background: transparent; color: #f4f6fb; transition: background-color 180ms ease, border-color 180ms ease; }
+window#waybar.taskbar #taskbar button:hover { background: rgba(255,255,255,.16); }
+window#waybar.taskbar #taskbar button.active { background: rgba(118,170,255,.20); border-bottom-color: rgba(255,255,255,.92); }
 
 tooltip { background: #1b2230; color: #fff; border: 1px solid rgba(255,255,255,.18); border-radius: 12px; padding: 7px 10px; }

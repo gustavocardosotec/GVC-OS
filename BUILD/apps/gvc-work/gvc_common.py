@@ -535,6 +535,64 @@ def run(window):
     Gtk.main()
 
 
+def document_start(title, subtitle, new_label="Criar em branco", templates=(), open_only=False):
+    """Tela inicial curta; retorna (ação, modelo) sem criar arquivo no perfil."""
+    dialog = Gtk.Dialog(title=f"Início — {title}", flags=Gtk.DialogFlags.MODAL)
+    dialog.set_default_size(700, 450)
+    dialog.set_resizable(False)
+    area = dialog.get_content_area()
+    area.set_border_width(24)
+    area.set_spacing(10)
+
+    heading = Gtk.Label(label=title, xalign=0)
+    heading.get_style_context().add_class("gvc-title")
+    area.pack_start(heading, False, False, 0)
+    summary = Gtk.Label(label=subtitle, xalign=0, yalign=0)
+    summary.set_line_wrap(True)
+    summary.get_style_context().add_class("gvc-muted")
+    area.pack_start(summary, False, False, 0)
+
+    cards = Gtk.Grid(column_spacing=12, row_spacing=12)
+    area.pack_start(cards, True, True, 8)
+
+    def add_card(label, detail, response_id, column, row):
+        button = Gtk.Button()
+        button.set_relief(Gtk.ReliefStyle.NONE)
+        button.set_size_request(260, 88)
+        button.get_style_context().add_class("gvc-card")
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+        name = Gtk.Label(label=label, xalign=0)
+        name.set_line_wrap(True)
+        name.get_style_context().add_class("gvc-title")
+        help_text = Gtk.Label(label=detail, xalign=0)
+        help_text.set_line_wrap(True)
+        help_text.get_style_context().add_class("gvc-muted")
+        body.pack_start(name, False, False, 0)
+        body.pack_start(help_text, False, False, 0)
+        button.add(body)
+        button.connect("clicked", lambda *_: dialog.response(response_id))
+        cards.attach(button, column, row, 1, 1)
+
+    if open_only:
+        add_card("Abrir arquivo", "Escolha um arquivo existente no computador.", 2, 0, 0)
+    else:
+        add_card(new_label, "Comece um arquivo sem criar modelos na pasta pessoal.", 1, 0, 0)
+        add_card("Abrir arquivo existente", "Continue um arquivo salvo no computador.", 2, 1, 0)
+        for index, template in enumerate(templates):
+            add_card(template, "Usar este modelo como ponto de partida.", 100 + index,
+                     index % 2, 1 + index // 2)
+
+    result = dialog.run()
+    dialog.destroy()
+    if result == 1:
+        return "new", None
+    if result == 2:
+        return "open", None
+    if 100 <= result < 100 + len(templates):
+        return "template", templates[result - 100]
+    return None
+
+
 def argv_files():
     """Arquivos passados na linha de comando (aceita file:// vindos do %U do .desktop)."""
     out = []

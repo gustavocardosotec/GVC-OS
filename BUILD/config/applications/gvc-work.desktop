@@ -7,5 +7,6 @@ Exec=gvc-work
 Icon=gvc-work
 Terminal=false
 Categories=Office;
+NoDisplay=true
 Keywords=office;suite;docs;sheets;slides;pdf;notes;produtividade;
 StartupWMClass=gvc-work

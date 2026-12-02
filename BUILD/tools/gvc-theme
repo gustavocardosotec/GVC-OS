@@ -38,10 +38,10 @@ gtk-enable-animations=$((1 - REDUCED_MOTION))
 GTK
 if [ "$REDUCED_TRANSPARENCY" = "1" ]; then
   if [ "$THEME" = dark ]; then
-    printf '\nwindow#waybar.menubar { background: #101722; }\nwindow#waybar.dock .modules-center { background: #202735; }\n' \
+    printf '\nwindow#waybar.menubar { background: #101722; }\nwindow#waybar.taskbar .modules-center { background: #202735; }\n' \
       >> "$HOME/.config/waybar/style.css"
   else
-    printf '\nwindow#waybar.menubar { background: #f7f9fc; }\nwindow#waybar.dock .modules-center { background: #fafcff; }\n' \
+    printf '\nwindow#waybar.menubar { background: #f7f9fc; }\nwindow#waybar.taskbar .modules-center { background: #fafcff; }\n' \
       >> "$HOME/.config/waybar/style.css"
   fi
 fi

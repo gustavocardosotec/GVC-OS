@@ -46,6 +46,13 @@ desktop_categories = {
     "Utilitários": "Utility;",
 }
 
+hidden_app_ids = {
+    "gvc-backup", "gvc-cleaner", "gvc-clipboard", "gvc-files",
+    "gvc-gravador-de-voz", "gvc-magnifier", "gvc-media-player",
+    "gvc-network", "gvc-security", "gvc-screenshot", "gvc-shortcuts",
+    "gvc-system-monitor", "gvc-trash", "gvc-video-recorder",
+}
+
 def field(value):
     return str(value or "").replace("\\", "\\\\").replace("\r", " ").replace("\n", " ")
 
@@ -80,14 +87,15 @@ for manifest_path in sorted(source_root.glob("gvc-*/app.json")):
     name = field(data.get("name", app_id))
     description = field(data.get("description", "Aplicativo GVC"))
     mapped_category = desktop_categories.get(category, "Utility;")
-    no_display = app_id in {"gvc-network", "gvc-security"}
+    file_argument = "%F" if app_id == "gvc-files" else "%U"
+    no_display = bool(data.get("no_display")) or app_id in hidden_app_ids
     lines = [
         "[Desktop Entry]",
         "Type=Application",
         f"Name={name}",
         f"GenericName={category}",
         f"Comment={description}",
-        f"Exec=gvc-app {app_id} %U",
+        f"Exec=gvc-app {app_id} {file_argument}",
         f"TryExec=gvc-app",
         f"Icon={app_id}",
         f"Categories={mapped_category}",
@@ -100,6 +108,9 @@ for manifest_path in sorted(source_root.glob("gvc-*/app.json")):
     ]
     if no_display:
         lines.append("NoDisplay=true")
+    mime_types = data.get("mime_types", [])
+    if isinstance(mime_types, list) and mime_types:
+        lines.append("MimeType=" + ";".join(field(item) for item in mime_types if item) + ";")
     (desktop_root / f"{app_id}.desktop").write_text(
         "\n".join(lines) + "\n", encoding="utf-8"
     )

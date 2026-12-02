@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """GVC Task Manager - processos do sistema: PID, CPU, memória, busca, novo processo e encerrar/forçar (lê /proc)."""
 import os
+import json
 import pwd
+import re
 import shlex
 import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 import tkinter as tk
 from tkinter import ttk
 
@@ -74,7 +77,7 @@ class TaskManager:
             ("mem", "Memória", 90, "e"), ("threads", "Threads", 70, "e"), ("state", "Estado", 90, "w"), ("cmd", "Comando", 380, "w")]
 
     def __init__(self):
-        self.root = T.setup("GVC Task Manager", 1100, 700, (860, 500))
+        self.root = T.setup("Gerenciador de tarefas", 1100, 700, (860, 500))
         self.prev = {}
         self.t_prev = total_jiffies()
         self.mem_total = mem_total()
@@ -93,8 +96,9 @@ class TaskManager:
         r = self.root
         top = ttk.Frame(r)
         top.pack(fill="x", padx=18, pady=(14, 6))
-        T.header(top, "Task Manager", "Processos em execução").pack(side="left")
+        T.header(top, "Gerenciador de tarefas", "Aplicativos e processos em execução").pack(side="left")
         T.Button(top, "＋ Nova tarefa", self.new_task, "primary", width=120).pack(side="right")
+        T.Button(top, "Desempenho detalhado", self.open_system_monitor, width=160).pack(side="right", padx=8)
 
         sm = ttk.Frame(r)
         sm.pack(fill="x", padx=18, pady=6)
@@ -102,7 +106,32 @@ class TaskManager:
         self.mem_l = self.stat_card(sm, "Memória")
         self.proc_l = self.stat_card(sm, "Processos")
 
-        bar = ttk.Frame(r)
+        self.tabs = ttk.Notebook(r)
+        self.tabs.pack(fill="both", expand=True, padx=18, pady=(2, 8))
+        apps_page = ttk.Frame(self.tabs)
+        process_page = ttk.Frame(self.tabs)
+        self.tabs.add(apps_page, text="Aplicativos")
+        self.tabs.add(process_page, text="Detalhes avançados")
+        ttk.Label(apps_page, text="Aplicativos em execução", font=T.FONT_B).pack(anchor="w", padx=8, pady=(8, 2))
+        ttk.Label(apps_page, text="Alterne entre janelas abertas com Alt+Tab.",
+                  style="Muted.TLabel").pack(anchor="w", padx=8, pady=(0, 6))
+        app_wrap = ttk.Frame(apps_page)
+        app_wrap.pack(fill="both", expand=True, padx=8)
+        self.app_tree = ttk.Treeview(app_wrap, columns=("state", "memory"), show="tree headings", selectmode="browse")
+        self.app_tree.heading("#0", text="Aplicativo")
+        self.app_tree.heading("state", text="Estado")
+        self.app_tree.heading("memory", text="Memória")
+        self.app_tree.column("#0", width=430)
+        self.app_tree.column("state", width=150, anchor="center")
+        self.app_tree.column("memory", width=130, anchor="e")
+        self.app_tree.pack(fill="both", expand=True)
+        app_actions = ttk.Frame(apps_page)
+        app_actions.pack(fill="x", padx=8, pady=8)
+        T.Button(app_actions, "Encerrar aplicativo", self.end_open_app, "danger", width=160).pack(side="left")
+        self.app_status = ttk.Label(app_actions, text="", style="Muted.TLabel")
+        self.app_status.pack(side="left", padx=10)
+
+        bar = ttk.Frame(process_page)
         bar.pack(fill="x", padx=18, pady=(4, 6))
         self.q = tk.StringVar()
         self.q.trace_add("write", lambda *a: self.render())
@@ -112,7 +141,7 @@ class TaskManager:
         self.pause_b = T.Button(bar, "Pausar atualização", self.toggle_pause, width=140, height=28)
         self.pause_b.pack(side="right")
 
-        wrap = ttk.Frame(r)
+        wrap = ttk.Frame(process_page)
         wrap.pack(fill="both", expand=True, padx=18)
         self.tv = ttk.Treeview(wrap, columns=[c[0] for c in self.COLS], show="headings", selectmode="browse")
         for k, t, w, a in self.COLS:
@@ -134,12 +163,15 @@ class TaskManager:
         self.menu.add_separator()
         self.menu.add_command(label="Copiar comando", command=self.copy_cmd)
 
-        bf = ttk.Frame(r)
+        bf = ttk.Frame(process_page)
         bf.pack(fill="x", padx=18, pady=10)
         T.Button(bf, "Encerrar tarefa", lambda: self.kill(signal.SIGTERM), width=120).pack(side="left")
         T.Button(bf, "Forçar encerramento", lambda: self.kill(signal.SIGKILL), "danger", width=150).pack(side="left", padx=8)
         self.msg = ttk.Label(bf, text="", style="Muted.TLabel")
         self.msg.pack(side="left", padx=12)
+        self.open_app_pids = {}
+        self.open_app_names = {}
+        self.app_icon_cache = {}
 
     def stat_card(self, parent, title):
         f = tk.Frame(parent, bg=C["surface"], highlightthickness=1, highlightbackground=C["border"])
@@ -148,6 +180,13 @@ class TaskManager:
         v = tk.Label(f, text="—", bg=C["surface"], fg=C["fg"], font=("Inter", 15, "bold"))
         v.pack(anchor="w", padx=12, pady=(0, 8))
         return v
+
+    def open_system_monitor(self):
+        try:
+            subprocess.Popen(["gvc-app", "gvc-system-monitor"], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError as exc:
+            self.msg.config(text=f"Não foi possível abrir os gráficos de desempenho: {exc}")
 
     # ---------- dados ----------
     def auto(self):
@@ -183,6 +222,116 @@ class TaskManager:
         self.mem_l.config(text=f"{human(mem_used)}  ({mem_used / self.mem_total * 100:.0f}%)")
         self.proc_l.config(text=f"{len(procs)}  •  {sum(p['threads'] for p in procs)} threads")
         self.render()
+        self.render_apps()
+
+    def app_for_process(self, process):
+        command = process["cmd"]
+        lowered = command.casefold()
+        if "--updates-only" in lowered or "--watch" in lowered:
+            return None
+        match = re.search(r"/apps/(gvc-[a-z0-9-]+)/main\.py", command)
+        if match:
+            app_id = match.group(1)
+            manifest = Path(f"/opt/gvc/apps/{app_id}/app.json")
+            name = app_id.replace("gvc-", "").replace("-", " ").title()
+            try:
+                name = json.loads(manifest.read_text(encoding="utf-8")).get("name", name)
+            except (OSError, ValueError, TypeError):
+                pass
+            icon = f"/usr/share/icons/hicolor/512x512/apps/{app_id}.png"
+            return app_id, name, icon
+        work_apps = {
+            "gvc_docs.py": ("gvc-docs", "GVC DOCS", "gvc-docs"),
+            "gvc_sheets.py": ("gvc-sheets", "GVC SHEETS", "gvc-sheets"),
+            "gvc_slides.py": ("gvc-slides", "GVC SLIDES", "gvc-slides"),
+            "gvc_pdf.py": ("gvc-pdf", "GVC PDF", "gvc-pdf"),
+            "gvc_notes.py": ("gvc-notes", "GVC NOTES", "gvc-notes"),
+            "gvc_songs.py": ("gvc-songs", "GVC Songs", "gvc-songs"),
+        }
+        for marker, (identity, name, icon_id) in work_apps.items():
+            if marker in lowered:
+                return identity, name, f"/usr/share/icons/hicolor/512x512/apps/{icon_id}.png"
+        if "pcmanfm" in lowered:
+            return "gvc-explorer", "GVC Explorer", "/usr/share/icons/hicolor/512x512/apps/gvc-explorer.png"
+        if "foot" in lowered:
+            return "gvc-comands", "GVC COMANDS", "/usr/share/icons/hicolor/512x512/apps/gvc-comands.png"
+        if "google-chrome" in lowered and "--type=" not in lowered:
+            return "google-chrome", "Google Chrome", "/usr/share/pixmaps/google-chrome.png"
+        if "firefox-esr" in lowered and "--type=" not in lowered:
+            return "firefox-esr", "Firefox ESR", ""
+        if "chromium" in lowered and "--type=" not in lowered:
+            return "chromium", "Chromium", ""
+        return None
+
+    def render_apps(self):
+        if not hasattr(self, "app_tree"):
+            return
+        selected = self.app_tree.selection()
+        keep = selected[0] if selected else None
+        active = {}
+        for process in self.procs:
+            info = self.app_for_process(process)
+            if info:
+                identity, name, icon = info
+                current = active.get(identity)
+                if current is None or ("--type=" in current["cmd"] and "--type=" not in process["cmd"]):
+                    active[identity] = {**process, "app_name": name, "app_icon": icon}
+        self.app_tree.delete(*self.app_tree.get_children())
+        self.open_app_pids = {}
+        self.open_app_names = {}
+        self.app_icons = []
+        for identity, process in sorted(active.items(), key=lambda item: item[1]["app_name"].casefold()):
+            icon = None
+            path = process["app_icon"]
+            if path and os.path.isfile(path):
+                if path not in self.app_icon_cache:
+                    try:
+                        icon = tk.PhotoImage(file=path)
+                        factor = max(1, max(icon.width(), icon.height()) // 28)
+                        if factor > 1:
+                            icon = icon.subsample(factor, factor)
+                        self.app_icon_cache[path] = icon
+                    except tk.TclError:
+                        self.app_icon_cache[path] = None
+                icon = self.app_icon_cache[path]
+            iid = str(process["pid"])
+            if icon:
+                self.open_app_pids[iid] = process["pid"]
+                self.open_app_names[iid] = process["app_name"]
+                if not hasattr(self, "app_icons"):
+                    self.app_icons = []
+                self.app_icons.append(icon)
+                self.app_tree.insert("", "end", iid=iid, text=process["app_name"], image=icon,
+                                     values=("Em execução", human(process["rss"])))
+            else:
+                self.open_app_pids[iid] = process["pid"]
+                self.open_app_names[iid] = process["app_name"]
+                self.app_tree.insert("", "end", iid=iid, text=process["app_name"],
+                                     values=("Em execução", human(process["rss"])))
+        if keep and self.app_tree.exists(keep):
+            self.app_tree.selection_set(keep)
+        if not active:
+            self.app_status.config(text="Nenhum aplicativo aberto foi encontrado.")
+        else:
+            self.app_status.config(text=f"{len(active)} aplicativo(s) em execução")
+
+    def end_open_app(self):
+        selection = self.app_tree.selection()
+        if not selection:
+            return self.app_status.config(text="Selecione um aplicativo primeiro.")
+        pid = self.open_app_pids.get(selection[0])
+        name = self.open_app_names.get(selection[0], "aplicativo")
+        if not pid:
+            return
+        if not T.confirm(self.root, "Encerrar aplicativo?", f"Encerrar {name}? Alterações não salvas podem ser perdidas."):
+            return
+        try:
+            os.kill(pid, signal.SIGTERM)
+            self.app_status.config(text=f"Encerrando {name}…")
+        except ProcessLookupError:
+            self.app_status.config(text="O aplicativo já foi fechado.")
+        except PermissionError:
+            self.app_status.config(text="Não há permissão para encerrar este aplicativo.")
 
     def sort_by(self, k):
         self.sort_rev = not self.sort_rev if k == self.sort_col else k in ("cpu", "mem", "threads")

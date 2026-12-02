@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Prepara os pontos especiais do desktop sem povoar a pasta pessoal.
+set -euo pipefail
+
+config_dir="$HOME/.config/gvc-os"
+user_dirs="$HOME/.config/user-dirs.dirs"
+templates="$HOME/.local/share/templates"
+
+mkdir -p "$config_dir" "$HOME/Desktop" "$templates"
+
+# O Explorer pode oferecer os atalhos para as categorias sem criar pastas nelas.
+if [ ! -e "$user_dirs" ]; then
+  cat > "$user_dirs" <<'EOF'
+XDG_DESKTOP_DIR="$HOME/Desktop"
+XDG_DOCUMENTS_DIR="$HOME/Documents"
+XDG_DOWNLOAD_DIR="$HOME/Downloads"
+XDG_MUSIC_DIR="$HOME/Music"
+XDG_PICTURES_DIR="$HOME/Pictures"
+XDG_PUBLICSHARE_DIR="$HOME/Public"
+XDG_TEMPLATES_DIR="$HOME/.local/share/templates"
+XDG_VIDEOS_DIR="$HOME/Videos"
+EOF
+fi
+
+# Um único modelo vazio permite criar arquivos pelo menu de contexto do Explorer.
+# Os documentos de exemplo e os arquivos de produtividade ficam fora do perfil.
+if [ ! -e "$templates/Arquivo vazio.txt" ]; then
+  : > "$templates/Arquivo vazio.txt"
+fi
+

@@ -142,7 +142,7 @@ class Maps:
         if self.mark:
             mx, my = to_world(self.mark["lat"], self.mark["lon"], self.z)
             x, y = mx - ox, my - oy
-            c.create_oval(x - 5, y - 4, x + 5, y + 4, fill="#00000030", outline="")
+            c.create_oval(x - 5, y - 4, x + 5, y + 4, fill="#30405A", outline="")
             c.create_polygon(x, y, x - 9, y - 22, x + 9, y - 22, fill=C["danger"], outline="white", width=2)
             c.create_oval(x - 9, y - 31, x + 9, y - 13, fill=C["danger"], outline="white", width=2)
             c.create_oval(x - 3, y - 25, x + 3, y - 19, fill="white", outline="")
