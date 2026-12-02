@@ -21,10 +21,15 @@ if not exist "%~dp0BUILD\build\build.sh" (
 set "DISTRO="
 call :extrair PS "%TEMP%\gvc-distro.ps1"
 for /f "delims=" %%D in ('powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\gvc-distro.ps1"') do set "DISTRO=%%D"
-if not defined DISTRO goto sem_distro
-wsl -d "%DISTRO%" -u root -- true >nul 2>&1
-if errorlevel 1 goto sem_distro
-goto compilar
+set WD=-d "%DISTRO%"
+wsl %WD% -u root -- true >nul 2>&1
+if "%errorlevel%"=="0" goto compilar
+set "WD="
+wsl -u root -- true >nul 2>&1
+if "%errorlevel%"=="0" goto compilar
+echo [DEBUG] DISTRO lido: [%DISTRO%]
+pause
+goto sem_distro
 
 :sem_distro
 cls
@@ -72,10 +77,10 @@ echo pelo menu Iniciar, crie usuario/senha e rode COMPILAR.bat de novo.
 pause & exit /b 0
 
 :compilar
-echo Usando WSL: %DISTRO%
-powershell -NoProfile -Command "if((Get-PSDrive -Name $env:SystemDrive.Substring(0,1)).Free -lt 20GB){exit 1}"
+echo Usando WSL: [%DISTRO%]
+powershell -NoProfile -Command "if((Get-PSDrive -Name $env:SystemDrive.Substring(0,1)).Free -lt 8GB){exit 1}"
 if errorlevel 1 (
-  echo [AVISO] Menos de 20 GB livres no disco do sistema. Se faltar espaco, o build falha.
+  echo [AVISO] Menos de 8 GB livres no disco do sistema. Se faltar espaco, o build falha.
   pause
 )
 if not exist "%~dp0ISO" mkdir "%~dp0ISO"
@@ -83,13 +88,13 @@ set "TMPSH=%TEMP%\gvc-os-build.sh"
 call :extrair SH "%TMPSH%"
 if errorlevel 1 ( echo [ERRO] Falha ao preparar o script. & pause & exit /b 1 )
 
-for /f "delims=" %%P in ('wsl -d "%DISTRO%" -u root -- wslpath -a "%~dp0BUILD"') do set "WSRC=%%P"
-for /f "delims=" %%P in ('wsl -d "%DISTRO%" -u root -- wslpath -a "%~dp0ISO"') do set "WISO=%%P"
-for /f "delims=" %%P in ('wsl -d "%DISTRO%" -u root -- wslpath -a "%TMPSH%"') do set "WSH=%%P"
+for /f "delims=" %%P in ('wsl %WD% -u root -- wslpath -a "%~dp0BUILD"') do set "WSRC=%%P"
+for /f "delims=" %%P in ('wsl %WD% -u root -- wslpath -a "%~dp0ISO"') do set "WISO=%%P"
+for /f "delims=" %%P in ('wsl %WD% -u root -- wslpath -a "%TMPSH%"') do set "WSH=%%P"
 
 set "EXTRA="
 if /i "%MODO%"=="manter" set "EXTRA=manter"
-wsl -d "%DISTRO%" -u root -- bash "%WSH%" --src "%WSRC%" --dest "%WISO%" --nome "%ISO_NOME%" %EXTRA%
+wsl %WD% -u root -- bash "%WSH%" --src "%WSRC%" --dest "%WISO%" --nome "%ISO_NOME%" %EXTRA%
 set "RC=%errorlevel%"
 if "%RC%"=="3" goto resgatar
 if not "%RC%"=="0" goto falhou
@@ -106,13 +111,13 @@ for %%A in ("\\wsl.localhost\%DISTRO%\var\tmp\gvc-os-resgate\%ISO_NOME%") do set
 if "%S1%"=="" for %%A in ("\\wsl$\%DISTRO%\var\tmp\gvc-os-resgate\%ISO_NOME%") do set "S1=%%~zA"
 if "%S1%"=="" goto falhou
 if not "%S1%"=="%S2%" goto falhou
-wsl -d "%DISTRO%" -u root -- rm -rf /var/tmp/gvc-os-resgate
+wsl %WD% -u root -- rm -rf /var/tmp/gvc-os-resgate
 goto fim
 
 :falhou
 echo.
 echo [ERRO] A compilacao falhou. Veja ISO\compilacao.log e as mensagens acima.
-echo Dicas: precisa de internet e ~20 GB livres; virtualizacao ativa na BIOS.
+echo Dicas: precisa de internet e ~8 GB livres; virtualizacao ativa na BIOS.
 pause & exit /b 1
 
 :fim
@@ -128,7 +133,7 @@ powershell -NoProfile -Command "$t=[IO.File]::ReadAllText('%~f0'); $a='#__PS_'+'
 exit /b %errorlevel%
 
 #__PS_INICIO__
-$l = @(wsl.exe -l -q 2>$null | ForEach-Object { ($_ -replace "`0",'').Trim() } | Where-Object { $_ -and $_ -notmatch 'docker|rancher' })
+$l = @(wsl.exe -l -q 2>$null | ForEach-Object { ($_ -replace '[^\x20-\x7E]','').Trim() } | Where-Object { $_ -and $_ -notmatch 'docker|rancher' })
 $d = $l | Where-Object { $_ -match '^Debian' } | Select-Object -First 1
 if (-not $d) { $d = $l | Where-Object { $_ -match '^Ubuntu' } | Select-Object -First 1 }
 if (-not $d) { $d = $l | Select-Object -First 1 }
@@ -206,7 +211,7 @@ if [ -z "${GVC_SEM_CHECAGEM_REDE:-}" ]; then
   else getent hosts deb.debian.org >/dev/null 2>&1; fi || { echo "[ERRO] Sem internet (deb.debian.org inacessivel)."; exit 1; }
 fi
 
-NEED_KB=$((15*1024*1024))
+NEED_KB=$((8*1024*1024))
 if [ "$MANTER" -eq 1 ] && [ -d /var/tmp/gvc-os-build ]; then
   W=/var/tmp/gvc-os-build
 else
@@ -216,7 +221,7 @@ else
     if [ "${free:-0}" -ge "$NEED_KB" ]; then W="$c"; break; fi
   done
 fi
-[ -n "$W" ] || { echo "[ERRO] Precisa de ~15 GB livres em /var/tmp, HOME ou /tmp."; exit 1; }
+[ -n "$W" ] || { echo "[ERRO] Precisa de ~8 GB livres em /var/tmp, HOME ou /tmp."; exit 1; }
 mkdir -p "$W"
 echo "==> Pasta temporaria: $W"
 

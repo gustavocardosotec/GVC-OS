@@ -70,7 +70,7 @@ if [ -z "${GVC_SEM_CHECAGEM_REDE:-}" ]; then
   else getent hosts deb.debian.org >/dev/null 2>&1; fi || { echo "[ERRO] Sem internet (deb.debian.org inacessivel)."; exit 1; }
 fi
 
-NEED_KB=$((15*1024*1024))
+NEED_KB=$((8*1024*1024))
 if [ "$MANTER" -eq 1 ] && [ -d /var/tmp/gvc-os-build ]; then
   W=/var/tmp/gvc-os-build
 else
@@ -80,7 +80,7 @@ else
     if [ "${free:-0}" -ge "$NEED_KB" ]; then W="$c"; break; fi
   done
 fi
-[ -n "$W" ] || { echo "[ERRO] Precisa de ~15 GB livres em /var/tmp, HOME ou /tmp."; exit 1; }
+[ -n "$W" ] || { echo "[ERRO] Precisa de ~8 GB livres em /var/tmp, HOME ou /tmp."; exit 1; }
 mkdir -p "$W"
 echo "==> Pasta temporaria: $W"
 

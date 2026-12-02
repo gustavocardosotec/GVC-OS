@@ -44,7 +44,7 @@ Sistema Linux de 64 bits baseado no Debian Trixie
 3. Pegue a ISO pronta em `ISO/GVC-OS_amd64.iso`.
 4. Abra a ISO em uma máquina virtual ou grave em um pendrive e escolha experimentar o sistema (modo live). Teste antes de usar em um computador principal.
 
-> A compilação precisa de internet e de cerca de 20 GB livres. A ISO final tem cerca de 1,5 GB; os 20 GB são apenas por segurança. No Windows, o script instala ou orienta a instalação do que faltar.
+> A compilação precisa de internet e de cerca de 8 GB livres. A ISO final tem cerca de 1,5 GB; os 8 GB são apenas por segurança. No Windows, o script instala ou orienta a instalação do que faltar.
 
 ## 👤 Créditos
 

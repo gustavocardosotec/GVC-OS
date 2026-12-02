@@ -132,7 +132,7 @@ apt-get install -y --no-install-recommends \\
   adwaita-icon-theme librsvg2-common shared-mime-info desktop-file-utils libgtk-3-bin gsettings-desktop-schemas xdg-utils \\
   flatpak snapd libfuse2t64 alien fwupd \\
   mesa-vulkan-drivers libgl1-mesa-dri \\
-  calamares calamares-settings-debian grub-pc grub-efi-amd64 efibootmgr os-prober \\
+  calamares calamares-settings-debian grub-common grub-pc-bin grub-efi-amd64-bin efibootmgr os-prober \\
   dosfstools btrfs-progs cryptsetup xwayland x11-xserver-utils \\
   fonts-dejavu-core fonts-inter locales sudo ca-certificates curl gnupg nano less procps \\
   python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-poppler-0.18 python3-openpyxl fonts-liberation2 \\
