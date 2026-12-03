@@ -21,14 +21,14 @@ WORK_DIR="$ROOT_DIR/work"
 CHROOT_DIR="$WORK_DIR/chroot"
 STAGING_DIR="$WORK_DIR/staging"
 OUT_DIR="$ROOT_DIR/out"
-ISO_PATH="$OUT_DIR/gvc-os-v0.7.0-amd64.iso"
+ISO_PATH="$OUT_DIR/gvc-os-v1.2.2-amd64.iso"
 
 DEBIAN_SUITE="${DEBIAN_SUITE:-trixie}"
 DEBIAN_MIRROR="${DEBIAN_MIRROR:-http://deb.debian.org/debian}"
 EXTRA_PACKAGES="${EXTRA_PACKAGES:-}"
 GVC_WORK_PREINSTALL="${GVC_WORK_PREINSTALL:-1}"
 GVC_FIRMWARE="${GVC_FIRMWARE:-1}"
-GVC_VERSION="0.7.0"
+GVC_VERSION="1.2.2"
 GVC_PRODUCT_VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["version"])' "$ROOT_DIR/apps/version.json")"
 GVC_LIVE_USER="gvc"
 
@@ -137,7 +137,7 @@ apt-get install -y --no-install-recommends \\
   fonts-dejavu-core fonts-inter locales sudo ca-certificates curl gnupg nano less procps \\
   python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-poppler-0.18 python3-openpyxl fonts-liberation2 \\
   gir1.2-gstreamer-1.0 python3-gst-1.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good \\
-  python3-tk python3-pil python3-cryptography python3-qrcode \
+  gir1.2-gtklayershell-0.1 python3-cairo python3-tk python3-pil python3-cryptography python3-qrcode \
   rsync alsa-utils ffmpeg mpv 7zip unrar-free xdotool xclip feh sane-utils ufw bluez lxqt-policykit brightnessctl brightness-udev libnotify-bin \
   iproute2 iputils-ping pciutils usbutils kmod $EXTRA_PACKAGES
 
@@ -302,7 +302,7 @@ stage_files() {
 
   # Entradas genéricas dos programas-base não aparecem no GVC Menu (o sistema usa as próprias: GVC COMANDS, GVC Explorer)
   local hide
-  for hide in foot foot-server footclient pcmanfm-desktop-pref libfm-pref-apps mousepad mousepad-settings \
+  for hide in foot foot-server footclient pcmanfm-desktop-pref libfm-pref-apps imv imv-dir mousepad mousepad-settings \
       org.xfce.mousepad-settings pavucontrol nm-connection-editor system-config-printer calamares-install-debian; do
     if [ -f "$CHROOT_DIR/usr/share/applications/$hide.desktop" ]; then
       # NoDisplay precisa ficar dentro de [Desktop Entry] (e não depois dos grupos [Desktop Action ...])

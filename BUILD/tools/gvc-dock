@@ -29,18 +29,43 @@ APP_DIRS=(/usr/share/applications /usr/local/share/applications
           "$HOME/.local/share/flatpak/exports/share/applications"
           "$HOME/.local/share/applications")
 ICON_BASES=(/usr/share/icons/hicolor /usr/share/icons/Adwaita /usr/share/pixmaps
-            /var/lib/flatpak/exports/share/icons "$HOME/.local/share/flatpak/exports/share/icons")
+            /opt/google/chrome /var/lib/flatpak/exports/share/icons
+            "$HOME/.local/share/flatpak/exports/share/icons")
 
 wofi_pick() { wofi --dmenu --insensitive --prompt "$1" --width 520 --height 420 || true; }
 
 # Caminho do .desktop de um ID (o último diretório da lista tem prioridade)
 desktop_file() {
-  local id="$1" d found=""
-  for d in "${APP_DIRS[@]}"; do
-    if [ -r "$d/$id.desktop" ]; then found="$d/$id.desktop"; fi
+  local id="$1" d found="" candidate
+  local -a candidates=("$id")
+  case "$id" in
+    google-chrome) candidates+=(google-chrome-stable) ;;
+    google-chrome-stable) candidates+=(google-chrome) ;;
+  esac
+  for candidate in "${candidates[@]}"; do
+    found=""
+    for d in "${APP_DIRS[@]}"; do
+      if [ -r "$d/$candidate.desktop" ]; then found="$d/$candidate.desktop"; fi
+    done
+    if [ -n "$found" ]; then printf '%s' "$found"; return 0; fi
   done
-  [ -n "$found" ] || return 1
-  printf '%s' "$found"
+  return 1
+}
+
+desktop_dir() {
+  local dir="$HOME/Desktop" configured=""
+  if [ -r "$HOME/.config/user-dirs.dirs" ]; then
+    configured="$(sed -n 's/^XDG_DESKTOP_DIR="\([^"]*\)"/\1/p' "$HOME/.config/user-dirs.dirs" | head -n1)"
+    configured="${configured//\$HOME/$HOME}"
+    [ -n "$configured" ] && dir="$configured"
+  fi
+  printf '%s' "$dir"
+}
+
+desktop_shortcut() {
+  local id="$1" dir
+  dir="$(desktop_dir)"
+  printf '%s/%s.desktop' "$dir" "$id"
 }
 
 desktop_field() { grep -m1 "^$2=" "$1" | cut -d= -f2- || true; }
@@ -61,9 +86,10 @@ resolve_icon() {
     gvc-pdf)    printf '%s' "$ICON_DIR/apps/GVC_PDF.png"; return ;;
     gvc-notes)  printf '%s' "$ICON_DIR/apps/GVC_Notes.png"; return ;;
     google-chrome|google-chrome-stable)
-      if [ -f /usr/share/pixmaps/google-chrome.png ]; then printf '%s' /usr/share/pixmaps/google-chrome.png
-      else printf '%s' "$ICON_DIR/apps.png"; fi
-      return ;;
+      for icon in /usr/share/pixmaps/google-chrome.png /opt/google/chrome/product_logo_256.png; do
+        if [ -f "$icon" ]; then printf '%s' "$icon"; return; fi
+      done
+      icon="google-chrome" ;;
     gvc-songs)  printf '%s' "$ICON_DIR/apps/GVC_Songs.png"; return ;;
   esac
   icon="$(desktop_field "$f" Icon)"
@@ -253,9 +279,9 @@ cmd_toggle_id() {
 }
 
 cmd_move() {
-  local id="${1:-}" direction="${2:-}" i found=-1 next
+  local id="${1:-}" direction="${2:-}" i found=-1 next swap
   valid_app_id "$id" || { echo "ID de aplicativo inválido." >&2; return 2; }
-  case "$direction" in up|down) ;; *) echo "Use: gvc-dock move ID up|down" >&2; return 2 ;; esac
+  case "$direction" in up|down|first|last) ;; *) echo "Use: gvc-dock move ID up|down|first|last" >&2; return 2 ;; esac
   ensure_pinned
   local -a ids=()
   mapfile -t ids < <(pinned_ids)
@@ -263,6 +289,16 @@ cmd_move() {
     if [ "${ids[$i]}" = "$id" ]; then found="$i"; break; fi
   done
   [ "$found" -ge 0 ] || { echo "O aplicativo não está fixado." >&2; return 1; }
+  if [ "$direction" = first ] || [ "$direction" = last ]; then
+    swap="${ids[$found]}"
+    unset 'ids[found]'
+    ids=("${ids[@]}")
+    if [ "$direction" = first ]; then ids=("$swap" "${ids[@]}"); else ids+=("$swap"); fi
+    printf '%s\n' "${ids[@]}" > "$PINNED.tmp"
+    mv "$PINNED.tmp" "$PINNED"
+    cmd_apply
+    return
+  fi
   next="$found"
   if [ "$direction" = up ]; then next=$((found - 1)); else next=$((found + 1)); fi
   [ "$next" -ge 0 ] && [ "$next" -lt "${#ids[@]}" ] || return 0
@@ -289,17 +325,61 @@ cmd_launch() {
 }
 
 cmd_context() {
-  local id="${1:-}" file name choice action
+  local id="${1:-}" file name choice action desktop_action
+  local -a choices
   valid_app_id "$id" || { echo "ID de aplicativo inválido." >&2; return 2; }
   file="$(desktop_file "$id")" || { echo "Atalho do aplicativo não encontrado: $id" >&2; return 1; }
   name="$(desktop_field "$file" Name)"
-  if pinned_ids | grep -qxF -- "$id"; then action="Desafixar da barra de tarefas"; else action="Fixar na barra de tarefas"; fi
-  choice="$(printf '%s\n' "Abrir aplicativo" "Ver local do aplicativo" "$action" | wofi_pick "Opções — $name")"
+  if pinned_ids | grep -qxF -- "$id"; then
+    action="Desafixar da barra de tarefas"
+    choices=("Abrir aplicativo" "Ver local do aplicativo" "$action" "Mover para a esquerda" "Mover para a direita" "Mover para o início" "Mover para o fim")
+  else
+    action="Fixar na barra de tarefas"
+    choices=("Abrir aplicativo" "Ver local do aplicativo" "$action")
+  fi
+  if [ -f "$(desktop_shortcut "$id")" ] && grep -qxF "# GVC desktop shortcut: $id" "$(desktop_shortcut "$id")"; then
+    desktop_action="Remover atalho da área de trabalho"
+  else
+    desktop_action="Adicionar atalho à área de trabalho"
+  fi
+  choices+=("$desktop_action")
+  choice="$(printf '%s\n' "${choices[@]}" | wofi_pick "Opções — $name")"
   case "$choice" in
     "Abrir aplicativo") setsid gio launch "$file" >/dev/null 2>&1 </dev/null & ;;
     "Ver local do aplicativo") cmd_location "$id" ;;
     "$action") cmd_toggle_id "$id" ;;
+    "Mover para a esquerda") cmd_move "$id" up ;;
+    "Mover para a direita") cmd_move "$id" down ;;
+    "Mover para o início") cmd_move "$id" first ;;
+    "Mover para o fim") cmd_move "$id" last ;;
+    "Adicionar atalho à área de trabalho") cmd_desktop_add "$id" ;;
+    "Remover atalho da área de trabalho") cmd_desktop_remove "$id" ;;
   esac
+}
+
+cmd_desktop_add() {
+  local id="${1:-}" file dir target
+  valid_app_id "$id" || { echo "ID de aplicativo inválido." >&2; return 2; }
+  file="$(desktop_file "$id")" || { echo "Aplicativo não encontrado: $id" >&2; return 1; }
+  dir="$(desktop_dir)"
+  target="$(desktop_shortcut "$id")"
+  mkdir -p "$dir"
+  if [ -e "$target" ]; then
+    echo "Já existe um item com esse nome na área de trabalho." >&2
+    return 1
+  fi
+  { printf '# GVC desktop shortcut: %s\n' "$id"; cat "$file"; } > "$target"
+  chmod u+x "$target"
+  gio set -t string "$target" metadata::trusted true >/dev/null 2>&1 || true
+}
+
+cmd_desktop_remove() {
+  local id="${1:-}" target
+  valid_app_id "$id" || { echo "ID de aplicativo inválido." >&2; return 2; }
+  target="$(desktop_shortcut "$id")"
+  if [ -f "$target" ] && grep -qxF "# GVC desktop shortcut: $id" "$target"; then
+    rm -f -- "$target"
+  fi
 }
 
 cmd_reset() {
@@ -327,6 +407,8 @@ case "${1:-}" in
   toggle) cmd_toggle_id "${2:-}" ;;
   move) cmd_move "${2:-}" "${3:-}" ;;
   location) cmd_location "${2:-}" ;;
+  desktop-add) cmd_desktop_add "${2:-}" ;;
+  desktop-remove) cmd_desktop_remove "${2:-}" ;;
   add)    cmd_add ;;
   remove) cmd_remove ;;
   list)   cmd_list ;;

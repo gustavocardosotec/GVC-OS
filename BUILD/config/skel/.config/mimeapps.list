@@ -1,4 +1,10 @@
 [Default Applications]
+image/jpeg=gvc-photos.desktop
+image/png=gvc-photos.desktop
+image/gif=gvc-photos.desktop
+image/bmp=gvc-photos.desktop
+image/webp=gvc-photos.desktop
+image/tiff=gvc-photos.desktop
 inode/directory=gvc-explorer.desktop
 text/plain=gvc-notes.desktop
 text/markdown=gvc-notes.desktop

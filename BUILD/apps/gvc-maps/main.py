@@ -16,7 +16,7 @@ import gvc_theme as T
 from gvc_theme import C
 
 APP = "gvc-maps"
-UA = "GVC-OS-Maps/1.0 (desktop leve; contato: gvc-os@localhost)"
+UA = "GVC-OS-Maps/1.2.2 (desktop leve; contato: gvc-os@localhost)"
 TILE = 256
 MIN_Z, MAX_Z = 2, 19
 

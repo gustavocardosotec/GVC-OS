@@ -5,5 +5,5 @@
   "exec": "python3 main.py",
   "category": "Multimídia",
   "description": "Gravação de microfone com pausa, reprodução e salvamento em wav/ogg",
-  "version": "1.0.0"
+  "version": "1.2.2"
 }

@@ -194,6 +194,27 @@ def app_category(app, identity=None):
     return category or CORE_CATEGORIES.get(identity, "Sistema" if identity.startswith("gvc-") else "Outros")
 
 
+def desktop_directory():
+    config = Path.home() / ".config/user-dirs.dirs"
+    try:
+        for line in config.read_text(encoding="utf-8").splitlines():
+            if line.startswith("XDG_DESKTOP_DIR="):
+                value = line.split("=", 1)[1].strip().strip('"')
+                value = value.replace("${HOME}", str(Path.home())).replace("$HOME", str(Path.home()))
+                return Path(os.path.expanduser(value))
+    except OSError:
+        pass
+    return Path.home() / "Desktop"
+
+
+def has_desktop_shortcut(identity):
+    path = desktop_directory() / f"{identity}.desktop"
+    try:
+        return f"# GVC desktop shortcut: {identity}" in path.read_text(encoding="utf-8")
+    except OSError:
+        return False
+
+
 def gvc_icon_path(identity):
     if not identity.startswith("gvc-"):
         return None
@@ -325,8 +346,6 @@ class Launcher(Gtk.Window):
         root.pack_start(self.notebook, True, True, 0)
 
         self.buttons = []
-        self.gvc_buttons = []
-        self.other_buttons = []
         self.apps_by_id = {}
         self.favorite_buttons = []
         apps = [a for a in Gio.AppInfo.get_all()
@@ -340,10 +359,6 @@ class Launcher(Gtk.Window):
             if identity.endswith(".desktop"):
                 identity = identity[:-8]
             self.apps_by_id[identity] = app
-            if identity.startswith("gvc-"):
-                self.gvc_buttons.append(button)
-            else:
-                self.other_buttons.append(button)
         apps_page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         filter_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         category_label = Gtk.Label(label="Categoria", xalign=0)
@@ -360,14 +375,15 @@ class Launcher(Gtk.Window):
         apps_page.pack_start(filter_row, False, False, 0)
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        self.gvc_section, self.gvc_flow = self.make_section("APLICATIVOS GVC")
-        self.other_section, self.other_flow = self.make_section("OUTROS APLICATIVOS")
-        for button in self.gvc_buttons:
-            self.gvc_flow.add(button)
-        for button in self.other_buttons:
-            self.other_flow.add(button)
-        content.pack_start(self.gvc_section, False, False, 0)
-        content.pack_start(self.other_section, False, False, 0)
+        self.category_sections = {}
+        categories = sorted({button.category for button in self.buttons}, key=str.casefold)
+        for category in categories:
+            section, flow = self.make_section(category.upper())
+            category_buttons = [button for button in self.buttons if button.category == category]
+            for button in category_buttons:
+                flow.add(button)
+            content.pack_start(section, False, False, 0)
+            self.category_sections[category] = (section, category_buttons)
         apps_scroll = Gtk.ScrolledWindow()
         apps_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         apps_scroll.set_shadow_type(Gtk.ShadowType.NONE)
@@ -410,7 +426,7 @@ class Launcher(Gtk.Window):
         self.page_dots.get_style_context().add_class("page-dots")
         root.pack_start(self.page_dots, False, False, 0)
         footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        hint = Gtk.Label(label="Clique para abrir · botão direito para fixar na barra de tarefas · Esc fecha", xalign=0)
+        hint = Gtk.Label(label="Clique para abrir · botão direito para organizar atalhos · Esc fecha", xalign=0)
         hint.get_style_context().add_class("muted")
         hint.set_hexpand(True)
         footer.pack_start(hint, True, True, 0)
@@ -436,7 +452,7 @@ class Launcher(Gtk.Window):
         self.update_sections()
         if not self.favorite_buttons:
             home_section.set_visible(False)
-        self.notebook.set_current_page(1)
+        self.notebook.set_current_page(0)
         self.search.grab_focus()
         self.armed = False
         GLib.timeout_add(400, self.arm_focus_out)
@@ -578,10 +594,8 @@ class Launcher(Gtk.Window):
 
     def update_sections(self):
         visible = set(self.visible_buttons())
-        gvc_visible = any(button in visible for button in self.gvc_buttons)
-        other_visible = any(button in visible for button in self.other_buttons)
-        self.gvc_section.set_visible(gvc_visible)
-        self.other_section.set_visible(other_visible)
+        for section, buttons in self.category_sections.values():
+            section.set_visible(any(button in visible for button in buttons))
 
     def error(self, text):
         self.menu_open = True
@@ -632,6 +646,12 @@ class Launcher(Gtk.Window):
         location = Gtk.MenuItem(label="Ver local do aplicativo")
         location.connect("activate", self.run_dock_action, "location", identity)
         menu.append(location)
+        desktop_action = ("Remover atalho da área de trabalho" if has_desktop_shortcut(identity)
+                          else "Adicionar atalho à área de trabalho")
+        desktop_item = Gtk.MenuItem(label=desktop_action)
+        desktop_command = "desktop-remove" if has_desktop_shortcut(identity) else "desktop-add"
+        desktop_item.connect("activate", self.run_dock_action, desktop_command, identity)
+        menu.append(desktop_item)
         menu.append(Gtk.SeparatorMenuItem())
         label = "Desafixar da barra de tarefas" if self.app_is_pinned(identity) else "Fixar na barra de tarefas"
         pin = Gtk.MenuItem(label=label)

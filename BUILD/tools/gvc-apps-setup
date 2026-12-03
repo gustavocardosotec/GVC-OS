@@ -87,7 +87,7 @@ for manifest_path in sorted(source_root.glob("gvc-*/app.json")):
     name = field(data.get("name", app_id))
     description = field(data.get("description", "Aplicativo GVC"))
     mapped_category = desktop_categories.get(category, "Utility;")
-    file_argument = "%F" if app_id == "gvc-files" else "%U"
+    file_argument = "%F" if app_id in {"gvc-files", "gvc-photos"} else "%U"
     no_display = bool(data.get("no_display")) or app_id in hidden_app_ids
     lines = [
         "[Desktop Entry]",

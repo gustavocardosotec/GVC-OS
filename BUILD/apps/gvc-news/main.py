@@ -27,7 +27,7 @@ DEFAULT_FEEDS = [
     {"name": "Hacker News", "url": "https://hnrss.org/frontpage", "cat": "Tecnologia"},
 ]
 NS = {"atom": "http://www.w3.org/2005/Atom", "content": "http://purl.org/rss/1.0/modules/content/",
-      "dc": "http://purl.org/dc/elements/1.1/", "media": "http://search.yahoo.com/mrss/"}
+      "dc": "http://purl.org/dc/elements/1.2/", "media": "http://search.yahoo.com/mrss/"}
 
 
 def clean_html(s):
@@ -156,7 +156,7 @@ class News:
 
     def fetch(self, f):
         try:
-            req = urllib.request.Request(f["url"], headers={"User-Agent": "Mozilla/5.0 GVC-News/1.0"})
+            req = urllib.request.Request(f["url"], headers={"User-Agent": "Mozilla/5.0 GVC-News/1.2.2"})
             with urllib.request.urlopen(req, timeout=15) as r:
                 items = parse_feed(r.read())[:40]
             self.cache[f["url"]] = items

@@ -5,5 +5,5 @@
   "exec": "python3 main.py",
   "category": "Sistema",
   "description": "Instale aplicativos e atualizações do GVC OS",
-  "version": "1.0.0"
+  "version": "1.2.2"
 }

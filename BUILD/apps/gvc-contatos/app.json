@@ -5,5 +5,5 @@
   "exec": "python3 main.py",
   "category": "Produtividade",
   "description": "Agenda de contatos com importação/exportação vcf/json",
-  "version": "1.0.0"
+  "version": "1.2.2"
 }

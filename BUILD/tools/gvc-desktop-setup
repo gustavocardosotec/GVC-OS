@@ -5,8 +5,11 @@ set -euo pipefail
 config_dir="$HOME/.config/gvc-os"
 user_dirs="$HOME/.config/user-dirs.dirs"
 templates="$HOME/.local/share/templates"
+pcmanfm_profile="$HOME/.config/pcmanfm/gvc-explorer"
+desktop_items="$pcmanfm_profile/desktop-items-0.conf"
+libfm_config="$HOME/.config/libfm/libfm.conf"
 
-mkdir -p "$config_dir" "$HOME/Desktop" "$templates"
+mkdir -p "$config_dir" "$pcmanfm_profile" "$templates"
 
 # O Explorer pode oferecer os atalhos para as categorias sem criar pastas nelas.
 if [ ! -e "$user_dirs" ]; then
@@ -21,6 +24,26 @@ XDG_TEMPLATES_DIR="$HOME/.local/share/templates"
 XDG_VIDEOS_DIR="$HOME/Videos"
 EOF
 fi
+
+# O menu "Abrir no terminal" do Explorer usa o terminal leve da sessão.
+if [ ! -e "$libfm_config" ]; then
+  mkdir -p "$(dirname "$libfm_config")"
+  printf '[config]\nterminal=foot\n' > "$libfm_config"
+elif ! grep -q '^terminal=' "$libfm_config"; then
+  if grep -q '^\[config\]$' "$libfm_config"; then
+    sed -i '/^\[config\]$/a terminal=foot' "$libfm_config"
+  else
+    printf '\n[config]\nterminal=foot\n' >> "$libfm_config"
+  fi
+fi
+
+desktop_dir="$HOME/Desktop"
+if [ -r "$user_dirs" ]; then
+  configured="$(sed -n 's/^XDG_DESKTOP_DIR="\([^"]*\)"/\1/p' "$user_dirs" | head -n1)"
+  configured="${configured//\$HOME/$HOME}"
+  [ -n "$configured" ] && desktop_dir="$configured"
+fi
+mkdir -p "$desktop_dir"
 
 # Um único modelo vazio permite criar arquivos pelo menu de contexto do Explorer.
 # Os documentos de exemplo e os arquivos de produtividade ficam fora do perfil.

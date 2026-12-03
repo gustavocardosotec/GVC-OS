@@ -11,12 +11,12 @@ window#waybar.menubar #clock:hover, window#waybar.menubar #image:hover { backgro
 window#waybar.menubar #image { padding: 0 10px; }
 #keyboard-state label { padding: 0 8px; margin: 3px 2px; border-radius: 8px; font-size: 11px; font-weight: 700; }
 #keyboard-state label.locked { background: rgba(118,170,255,.28); color: #cfe0ff; }
-#keyboard-state label.unlocked { font-size: 0; padding: 0; margin: 0; min-width: 0; color: transparent; background: transparent; }
+#keyboard-state label.unlocked { color: rgba(238,242,250,.72); background: transparent; }
 #custom-battery.warning { color: #f7c96b; } #custom-battery.critical, #network.disconnected, #pulseaudio.muted { color: #ff8b84; }
 
 /* ---- Barra de tarefas inferior (cápsula flutuante) ---- */
 window#waybar.taskbar { background: transparent; }
-window#waybar.taskbar .modules-center { background: rgba(28,32,44,.58); border: 1px solid rgba(255,255,255,.16); border-radius: 24px; padding: 5px 12px; margin-bottom: 10px; box-shadow: 0 20px 60px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.15); }
+window#waybar.taskbar .modules-center { background: rgba(28,32,44,.58); border: 1px solid rgba(255,255,255,.16); border-radius: 24px; padding: 4px 10px; margin-bottom: 6px; box-shadow: 0 20px 60px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.15); }
 window#waybar.taskbar #image { padding: 0 3px; margin: 2px 2px; border-radius: 18px; background: transparent; transition: background-color 180ms ease, box-shadow 180ms ease; }
 window#waybar.taskbar #image:hover { background: rgba(255,255,255,.16); box-shadow: 0 4px 14px rgba(0,0,0,.35); }
 window#waybar.taskbar #image:active { background: rgba(255,255,255,.24); }

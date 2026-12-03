@@ -32,16 +32,26 @@ APP_ID = "gvc-settings"
 VERSION_FILES = (Path("/opt/gvc/version.json"), Path(__file__).resolve().parent.parent / "version.json")
 
 
+DESKTOP_CONF = Path.home() / ".config" / "gvc-os" / "desktop.json"
+
+
+def desktop_setting(key):
+    defaults = {"show_trash": True, "show_home": False, "show_icons": True}
+    try:
+        return bool(json.loads(DESKTOP_CONF.read_text(encoding="utf-8")).get(key, defaults[key]))
+    except (OSError, ValueError):
+        return defaults[key]
+
+
 def product_version():
     for source in VERSION_FILES:
         try:
             version = str(json.loads(source.read_text(encoding="utf-8")).get("version", ""))
             if version:
-                parts = version.split(".")
-                return ".".join(parts[:2]) if len(parts) > 1 else version
+                return version
         except (OSError, ValueError, TypeError):
             continue
-    return "1.0"
+    return "1.2.2"
 
 PAGES = (
     ("home", "Início", "gvc-menu", "resumo página inicial recomendações"),
@@ -1245,6 +1255,16 @@ class SettingsWindow:
         wallpaper.pack_start(self.row("Imagem atual", "PNG, JPG e outros formatos aceitos pelo sistema.", self.wallpaper_label), False, False, 0)
         wallpaper.pack_start(choose, False, False, 0)
         content.pack_start(wallpaper, False, False, 0)
+        desk = self.card("Área de trabalho", "A Lixeira nunca é apagada: ela só pode ser ocultada e mostrada de novo aqui.")
+        for key, title, desc in (("show_trash", "Lixeira", "Mostrar a Lixeira na área de trabalho."),
+                                 ("show_home", "Pasta pessoal", "Mostrar a Pasta pessoal na área de trabalho."),
+                                 ("show_icons", "Ícones da área de trabalho", "Mostrar ou ocultar todos os ícones.")):
+            switch = Gtk.Switch()
+            switch.set_valign(Gtk.Align.CENTER)
+            switch.set_active(desktop_setting(key))
+            switch.connect("notify::active", lambda sw, _p, k=key: run_cmd(["gvc-desktop", "set", k, "true" if sw.get_active() else "false"], 5))
+            desk.pack_start(self.row(title, desc, switch), False, False, 0)
+        content.pack_start(desk, False, False, 0)
 
         dock = self.card("Barra de tarefas", "Personalize e organize os atalhos sem editar arquivos de configuração.")
         count = len(self.pinned_ids())
@@ -1748,6 +1768,10 @@ def app_category(app, identity):
 def main():
     GLib.set_prgname(APP_ID)
     window = SettingsWindow()
+    if "--menu" in sys.argv:
+        index = sys.argv.index("--menu") + 1
+        if index < len(sys.argv):
+            window.navigate(sys.argv[index])
     if "--lock-setup" in sys.argv:
         window.navigate("accounts")
         GLib.idle_add(window.message, "Defina uma senha para bloquear a tela", "Use Super+L depois de salvar sua senha pessoal.")

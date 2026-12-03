@@ -2,6 +2,10 @@
 <labwc_config>
   <theme>
     <cornerRadius>14</cornerRadius>
+    <titlebar>
+      <layout>icon:iconify,max,close</layout>
+      <showTitle>yes</showTitle>
+    </titlebar>
     <font place="" name="Inter" size="10" />
   </theme>
 
@@ -52,9 +56,9 @@
     <windowRule identifier="gvc-menu" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes" />
     <windowRule title="Menu Iniciar" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes" />
 
-    <!-- GVC Explorer (PCManFM): tamanho inicial confortável -->
-    <windowRule identifier="pcmanfm">
-      <action name="ResizeTo" width="980" height="640" />
-    </windowRule>
+    <!-- Chrome: barra de título do sistema com minimizar, maximizar e fechar -->
+    <windowRule identifier="google-chrome" serverDecoration="yes" />
+    <windowRule identifier="Google-chrome" serverDecoration="yes" />
+    <windowRule identifier="chromium" serverDecoration="yes" />
   </windowRules>
 </labwc_config>

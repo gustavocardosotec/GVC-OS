@@ -1,9 +1,18 @@
 {
   "id": "gvc-photos",
-  "name": "GVC Photos",
+  "name": "GVC Fotos",
   "icon": "icon.png",
   "exec": "python3 main.py",
   "category": "Gráficos",
-  "description": "Galeria e visualizador de imagens com papel de parede",
-  "version": "1.0.0"
+  "description": "Visualizador de imagens integrado ao GVC Explorer",
+  "version": "1.2.2",
+  "no_display": true,
+  "mime_types": [
+    "image/jpeg",
+    "image/png",
+    "image/gif",
+    "image/bmp",
+    "image/webp",
+    "image/tiff"
+  ]
 }

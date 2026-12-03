@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""GVC Photos - galeria e visualizador de imagens com zoom, rotação, informações e papel de parede."""
+"""GVC Fotos - galeria e visualizador de imagens com zoom, rotação, informações e papel de parede."""
 import datetime as dt
 import os
 import shutil
@@ -62,7 +62,7 @@ def set_wallpaper(path):
 
 class Photos:
     def __init__(self, start=None):
-        self.root = T.setup("GVC Photos", 1100, 740, (760, 520))
+        self.root = T.setup("GVC Fotos", 1100, 740, (760, 520))
         if Image is None:
             tk.Label(self.root, text="Instale o Pillow:\n\nsudo apt install python3-pil", bg=C["bg"], fg=C["danger"],
                      font=("Inter", 14)).pack(expand=True)
@@ -221,7 +221,7 @@ class Photos:
         self.gal.pack(side="left", fill="both", expand=True)
         self.tool_buttons()
         self.info_l.config(text="Clique em uma imagem para abrir  •  ← → navegar  •  R girar  •  + − zoom")
-        self.root.title("GVC Photos")
+        self.root.title("GVC Fotos")
         self.layout_grid()
 
     # ---------- visualizador ----------
@@ -244,7 +244,7 @@ class Photos:
         self.gsb.pack_forget()
         self.vw.pack(fill="both", expand=True)
         self.tool_buttons()
-        self.root.title(f"GVC Photos — {os.path.basename(p)}")
+        self.root.title(f"GVC Fotos — {os.path.basename(p)}")
         self.root.update_idletasks()
         self.render()
         self.update_info()

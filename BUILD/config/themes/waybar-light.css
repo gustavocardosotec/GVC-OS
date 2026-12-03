@@ -16,7 +16,7 @@ window#waybar.menubar #image { padding: 0 10px; }
 
 /* ---- Barra de tarefas inferior (cápsula flutuante) ---- */
 window#waybar.taskbar { background: transparent; }
-window#waybar.taskbar .modules-center { background: rgba(250,252,255,.64); border: 1px solid rgba(32,39,53,.16); border-radius: 24px; padding: 5px 12px; margin-bottom: 10px; box-shadow: 0 20px 60px rgba(0,0,0,.20), inset 0 1px 0 rgba(255,255,255,.70); }
+window#waybar.taskbar .modules-center { background: rgba(250,252,255,.64); border: 1px solid rgba(32,39,53,.16); border-radius: 24px; padding: 4px 10px; margin-bottom: 6px; box-shadow: 0 20px 60px rgba(0,0,0,.20), inset 0 1px 0 rgba(255,255,255,.70); }
 window#waybar.taskbar #image { padding: 0 3px; margin: 2px 2px; border-radius: 18px; background: transparent; transition: background-color 180ms ease, box-shadow 180ms ease; }
 window#waybar.taskbar #image:hover { background: rgba(32,39,53,.10); box-shadow: 0 4px 14px rgba(0,0,0,.18); }
 window#waybar.taskbar #image:active { background: rgba(32,39,53,.18); }

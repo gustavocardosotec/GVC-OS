@@ -18,7 +18,10 @@
       "numlock": false,
       "capslock": false,
       "scrolllock": true,
-      "format": { "scrolllock": "Scroll Lock" }
+      "format": { "scrolllock": "Scroll Lock {icon}" },
+      "format-icons": {
+        "scrolllock": { "locked": "●", "unlocked": "○" }
+      }
     },
     "tray": { "icon-size": 16, "spacing": 8 },
     "network": {
@@ -48,9 +51,10 @@
   },
   {
     "name": "taskbar",
-    "layer": "top",
+    "layer": "bottom",
     "position": "bottom",
-    "height": 78,
+    "mode": "dock",
+    "height": 70,
     "spacing": 2,
     "exclusive": true,
     "passthrough": false,
@@ -58,11 +62,11 @@
     "modules-center": ["image#start", __PIN_NAMES__ "wlr/taskbar"],
     "modules-right": [],
 
-    "image#start": { "path": __START_ICON__, "size": 62, "tooltip-format": "Menu Iniciar", "on-click": "gvc-menu" },
+    "image#start": { "path": __START_ICON__, "size": 54, "tooltip-format": "Menu Iniciar", "on-click": "gvc-menu" },
 __PIN_DEFS__
     "wlr/taskbar": {
       "format": "{icon}",
-      "icon-size": 46,
+      "icon-size": 42,
       "tooltip-format": "{title}",
       "on-click": "activate",
       "on-click-middle": "close",

@@ -5,5 +5,5 @@
   "exec": "python3 main.py",
   "category": "Produtividade",
   "description": "Calendário mensal/semanal com compromissos e lembretes",
-  "version": "1.0.0"
+  "version": "1.2.2"
 }
