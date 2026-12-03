@@ -19,7 +19,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 AUTHOR = "Gustavo Vicente Cardoso"
 BRAND = "GVC Dev"
 INSTAGRAM = "https://www.instagram.com/gvc.dev/"
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 CREDITS_FILE = "/usr/share/gvc-os/CREDITS"
 
 BLACK, PANEL, LINE = "#10141d", "#171c27", "#303a4b"

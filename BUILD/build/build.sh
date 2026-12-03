@@ -21,14 +21,14 @@ WORK_DIR="$ROOT_DIR/work"
 CHROOT_DIR="$WORK_DIR/chroot"
 STAGING_DIR="$WORK_DIR/staging"
 OUT_DIR="$ROOT_DIR/out"
-ISO_PATH="$OUT_DIR/gvc-os-v1.3.0-amd64.iso"
+ISO_PATH="$OUT_DIR/gvc-os-v1.3.1-amd64.iso"
 
 DEBIAN_SUITE="${DEBIAN_SUITE:-trixie}"
 DEBIAN_MIRROR="${DEBIAN_MIRROR:-http://deb.debian.org/debian}"
 EXTRA_PACKAGES="${EXTRA_PACKAGES:-}"
 GVC_WORK_PREINSTALL="${GVC_WORK_PREINSTALL:-1}"
 GVC_FIRMWARE="${GVC_FIRMWARE:-1}"
-GVC_VERSION="1.3.0"
+GVC_VERSION="1.3.1"
 GVC_PRODUCT_VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["version"])' "$ROOT_DIR/apps/version.json")"
 GVC_LIVE_USER="gvc"
 
@@ -385,8 +385,12 @@ check_kernel() {
 
 # Confere dentro da ISO final que /live/vmlinuz e /live/initrd.img são idênticos aos de origem.
 verify_iso() {
-  local tmp f
+  local tmp f marker
+  marker="gvc-os-v${GVC_PRODUCT_VERSION}-media.id"
   tmp="$(mktemp -d)"
+  xorriso -osirrox on -indev "$ISO_PATH" -extract "/$marker" "$tmp/$marker" >/dev/null 2>&1 \
+    || die "Não foi possível ler /$marker dentro da ISO."
+  cmp -s "$tmp/$marker" "$STAGING_DIR/$marker" || die "Marcador da mídia difere dentro da ISO."
   for f in vmlinuz initrd.img; do
     xorriso -osirrox on -indev "$ISO_PATH" -extract "/live/$f" "$tmp/$f" >/dev/null 2>&1 \
       || die "Não foi possível ler /live/$f dentro da ISO."
@@ -406,10 +410,12 @@ stage_iso() {
     die "Montagens ativas em $CHROOT_DIR; abortando antes do SquashFS."
   fi
 
+  local kernel initrd media_marker
+  media_marker="gvc-os-v${GVC_PRODUCT_VERSION}-media.id"
+
   rm -rf "$STAGING_DIR"
   mkdir -p "$STAGING_DIR/live" "$STAGING_DIR/boot/grub" "$OUT_DIR"
-
-  local kernel initrd
+  printf 'GVC OS %s\n' "$GVC_PRODUCT_VERSION" > "$STAGING_DIR/$media_marker"
   kernel="$(ls "$CHROOT_DIR"/boot/vmlinuz-*   | sort -V | tail -n1)"
   initrd="$(ls "$CHROOT_DIR"/boot/initrd.img-* | sort -V | tail -n1)"
   [ -f "$kernel" ] && [ -f "$initrd" ] || die "Kernel/initrd não encontrados no chroot."
@@ -423,7 +429,7 @@ stage_iso() {
     -comp xz -b 1M -noappend \
     -e .gvc-debootstrap-done
 
-  cat > "$STAGING_DIR/boot/grub/grub.cfg" <<'GRUBCFG'
+  cat > "$STAGING_DIR/boot/grub/grub.cfg" <<GRUBCFG
 insmod part_gpt
 insmod part_msdos
 insmod iso9660
@@ -432,8 +438,8 @@ insmod ext2
 insmod search
 insmod search_fs_file
 
-# Acha a mídia pelo arquivo do kernel: funciona em ISO, pendrive gravado em modo DD ou extraído em FAT32.
-search --no-floppy --file --set=root /live/vmlinuz
+# Acha a própria mídia pelo marcador versionado; evita confundir /live/vmlinuz com outro disco.
+search --no-floppy --file --set=root /$media_marker
 
 set default=0
 set timeout=5

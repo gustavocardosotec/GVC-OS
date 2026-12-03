@@ -5,5 +5,5 @@
   "exec": "python3 main.py",
   "category": "Sistema",
   "description": "Gerenciador de processos do sistema",
-  "version": "1.3.0"
+  "version": "1.3.1"
 }

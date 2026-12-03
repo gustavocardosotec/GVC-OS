@@ -51,7 +51,7 @@ def product_version():
                 return version
         except (OSError, ValueError, TypeError):
             continue
-    return "1.3.0"
+    return "1.3.1"
 
 PAGES = (
     ("home", "Início", "gvc-menu", "resumo página inicial recomendações"),

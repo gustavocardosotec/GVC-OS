@@ -5,5 +5,5 @@
   "exec": "python3 main.py",
   "category": "Sistema",
   "description": "Discos, partições, espaço e montagem segura de USB",
-  "version": "1.3.0"
+  "version": "1.3.1"
 }

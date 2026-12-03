@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""gvc-desktop - área de trabalho do GVC OS (1.3.0).
+"""gvc-desktop - área de trabalho do GVC OS (1.3.1).
 
 Substitui o PCManFM --desktop, que é um cliente X11 e não funciona como desktop no labwc/Wayland.
 Aqui a área de trabalho é uma superfície layer-shell (camada BOTTOM, acima do papel de parede e
@@ -28,7 +28,7 @@ import json
 import os
 import sys
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 HOME = os.path.expanduser("~")
 CONF_DIR = os.path.join(HOME, ".config", "gvc-os")
 CONF = os.environ.get("GVC_DESKTOP_CONFIG") or os.path.join(CONF_DIR, "desktop.json")

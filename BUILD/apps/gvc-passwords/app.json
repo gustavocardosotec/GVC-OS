@@ -5,5 +5,5 @@
   "exec": "python3 main.py",
   "category": "Segurança",
   "description": "Cofre criptografado por senha mestra e gerador de senhas",
-  "version": "1.3.0"
+  "version": "1.3.1"
 }

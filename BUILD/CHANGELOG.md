@@ -1,5 +1,9 @@
 # GVC OS - histórico de versões
 
+## 1.3.1
+- Correção de boot: a ISO inclui um marcador versionado e o GRUB usa esse marcador para localizar a própria mídia.
+- Versão 1.3.1 atualizada nas configurações, instalador, aplicativos e ferramentas de build.
+
 ## 1.3.0
 - Novo: Configurações > Telas, com vários monitores. Arraste cada tela para a posição real, escolha a principal,
   veja o número de cada uma (botão Identificar), resolução e Hz separados, escala, orientação

@@ -1,6 +1,6 @@
 <div align="center">
 
-# GVC OS v1.3
+# GVC OS v1.3.1
 
 **Leve. Rápido. Minimalista.**
 
@@ -43,7 +43,7 @@ Sistema Linux de 64 bits baseado no Debian Trixie
 Você pode obter o **GVC OS** de duas formas:
 
 ### Opção 1: Baixar a ISO pronta (Recomendado)
-1. Baixe diretamente o arquivo **[GVC-OS_v1.3_amd64.iso](https://github.com/gustavocardosotec/GVC-OS/releases/download/v1.3/GVC-OS_v1.3_amd64.iso)** (ou acesse a aba **[Releases](https://github.com/gustavocardosotec/GVC-OS/releases)** e baixe-o na seção **Assets**).
+1. Baixe diretamente o arquivo **[GVC-OS_v1.3.1_amd64.iso](https://github.com/gustavocardosotec/GVC-OS/releases/download/v.1.3.1/GVC-OS_v1.3.1_amd64.iso)** (ou acesse a aba **[Releases](https://github.com/gustavocardosotec/GVC-OS/releases)** e baixe-o na seção **Assets**).
 2. Escolha como deseja rodar o sistema:
    - **Máquina Virtual (VM):** Carregue a ISO diretamente no VirtualBox, VMware ou QEMU.
    - **Computador Físico:** Crie um pendrive bootável usando o [Rufus](https://rufus.ie/pt/) (ou outro gravador de imagem de sua preferência) e inicie o computador pelo USB.
@@ -56,7 +56,7 @@ Você pode obter o **GVC OS** de duas formas:
 2. Execute o script de compilação correspondente ao seu sistema:
    - **Windows:** dê duplo clique em `COMPILAR (PARA WINDOWS).bat`
    - **Linux:** execute `COMPILAR (PARA LINUX).sh`
-3. Após concluir, pegue a imagem gerada em `ISO/GVC-OS_amd64.iso` e siga os mesmos passos de execução da Opção 1.
+3. Após concluir, pegue a imagem gerada em `ISO/GVC-OS_v1.3.1_amd64.iso` e siga os mesmos passos de execução da Opção 1.
 
 > ⚠️ **Aviso importante:** Teste o sistema primeiro em uma máquina virtual ou em **modo live** no pendrive antes de instalar em um computador principal. Caso vá rodar em hardware físico, **faça backup completo dos seus arquivos** antes para evitar qualquer perda de dados.
 

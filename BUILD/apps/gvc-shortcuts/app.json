@@ -5,5 +5,5 @@
   "exec": "python3 main.py",
   "category": "Utilitários",
   "description": "Teclado virtual e mapa de caracteres especiais",
-  "version": "1.3.0"
+  "version": "1.3.1"
 }
