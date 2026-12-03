@@ -51,12 +51,13 @@ def product_version():
                 return version
         except (OSError, ValueError, TypeError):
             continue
-    return "1.2.2"
+    return "1.3.0"
 
 PAGES = (
     ("home", "Início", "gvc-menu", "resumo página inicial recomendações"),
     ("system", "Sistema", "gvc-system-monitor", "sobre dispositivo hardware armazenamento energia"),
-    ("devices", "Dispositivos", "gvc-tools", "tela monitor bluetooth áudio"),
+    ("display", "Telas", "video-display", "tela telas monitor monitores resolução hz taxa atualização orientação rotação vertical horizontal escala principal posição"),
+    ("devices", "Dispositivos", "gvc-tools", "bluetooth áudio teclado driver firmware"),
     ("network", "Rede e Internet", "gvc-network", "wifi wi-fi conexão internet rede"),
     ("personalization", "Personalização", "gvc-settings", "tema claro escuro papel parede barra de tarefas"),
     ("apps", "Aplicativos", "gvc-app-store", "apps programas fixar barra de tarefas"),
@@ -361,6 +362,7 @@ class SettingsWindow:
         builders = {
             "home": self.page_home,
             "system": self.page_system,
+            "display": self.page_display,
             "devices": self.page_devices,
             "network": self.page_network,
             "personalization": self.page_personalization,
@@ -738,7 +740,7 @@ class SettingsWindow:
         return displays
 
     def page_devices(self):
-        scroll, content = self.page("devices", "Dispositivos", "Tela, Bluetooth e áudio conectados.")
+        scroll, content = self.page("devices", "Dispositivos", "Teclado, Bluetooth, impressoras e áudio.")
         hardware = self.card(
             "Hardware e drivers",
             "Drivers do kernel e firmware cobrem uma ampla faixa de PCs. Drivers dedicados dependem do fabricante e do modelo.",
@@ -778,56 +780,13 @@ class SettingsWindow:
         )
         content.pack_start(keyboard, False, False, 0)
 
-        displays = self.read_displays()
-        if displays:
-            for display in displays:
-                card = self.card(f"Tela · {display['name']}", "Escolha uma resolução disponível.")
-                selector = Gtk.ComboBoxText()
-                for mode, label in display["modes"]:
-                    selector.append(mode, label)
-                if display["current"]:
-                    selector.set_active_id(display["current"])
-                if not display["modes"]:
-                    selector.append("none", "Modo atual")
-                    selector.set_active_id("none")
-                apply_button = self.button(
-                    "Aplicar",
-                    lambda _button, output_name=display["name"], combo=selector:
-                        self.apply_display_mode(output_name, combo.get_active_id()),
-                    primary=True,
-                )
-                card.pack_start(
-                    self.row("Resolução e frequência", "Cada opção mostra a resolução e os Hz anunciados pelo monitor.", selector),
-                    False, False, 0
-                )
-                card.pack_start(apply_button, False, False, 0)
-                scale = Gtk.ComboBoxText()
-                for value, label in (("1", "100%"), ("1.25", "125%"), ("1.5", "150%"), ("1.75", "175%"), ("2", "200%")):
-                    scale.append(value, label)
-                scale.set_active_id(display["scale"] if display["scale"] in {"1", "1.25", "1.5", "1.75", "2"} else "1")
-                card.pack_start(self.row("Escala", "Ajusta o tamanho da interface nesta tela.", scale), False, False, 0)
-                card.pack_start(
-                    self.button("Aplicar escala", lambda _button, output_name=display["name"], combo=scale:
-                                self.apply_display_scale(output_name, combo.get_active_id())),
-                    False, False, 0,
-                )
-                transform = Gtk.ComboBoxText()
-                transforms = (("normal", "Paisagem"), ("90", "Retrato à direita"), ("180", "Paisagem invertida"), ("270", "Retrato à esquerda"))
-                for value, label in transforms:
-                    transform.append(value, label)
-                transform.set_active_id(display["transform"] if display["transform"] in {item[0] for item in transforms} else "normal")
-                card.pack_start(self.row("Orientação", "Gire a imagem quando o monitor aceitar.", transform), False, False, 0)
-                card.pack_start(
-                    self.button("Aplicar orientação", lambda _button, output_name=display["name"], combo=transform:
-                                self.apply_display_transform(output_name, combo.get_active_id())),
-                    False, False, 0,
-                )
-                content.pack_start(card, False, False, 0)
-        else:
-            content.pack_start(
-                self.card("Tela", "Não foi possível obter os modos do compositor Wayland."),
-                False, False, 0
-            )
+        screens = self.card("Telas e monitores", "Posição, tela principal, resolução, Hz, escala e rotação de cada monitor.")
+        screens.pack_start(
+            self.row("Configurar telas", "Arraste os monitores para a posição real, como no Windows.",
+                     self.button("Abrir Telas", lambda *_: self.navigate("display"), primary=True)),
+            False, False, 0,
+        )
+        content.pack_start(screens, False, False, 0)
 
         bluetooth = self.card("Bluetooth", "Ative o rádio para procurar e emparelhar dispositivos.")
         state = self.bluetooth_state()
@@ -975,6 +934,479 @@ class SettingsWindow:
         result = run_cmd(["wlr-randr", "--output", output_name, "--transform", transform], 8)
         self.message("Orientação atualizada" if result.returncode == 0 else "Não foi possível girar a tela",
                      result.stderr.strip() or transform, result.returncode != 0)
+
+    # ------------------------------------------------------------------ Telas (vários monitores)
+    DP_SCALES = (("1", "100%"), ("1.25", "125%"), ("1.5", "150%"), ("1.75", "175%"), ("2", "200%"))
+    DP_ORIENTATIONS = (
+        ("normal", "Horizontal"),
+        ("90", "Vertical (girada 90°)"),
+        ("180", "Horizontal invertido (180°)"),
+        ("270", "Vertical invertido (270°)"),
+    )
+
+    def dp_read(self):
+        """Lê as telas ao vivo e prepara o estado editável (nada fixo: tudo vem do hardware atual)."""
+        result = run_cmd(["gvc-display", "list"], 10)
+        data = {}
+        if result.returncode == 0:
+            try:
+                data = json.loads(result.stdout)
+            except ValueError:
+                data = {}
+        self.dp_outputs = data.get("outputs", [])
+        self.dp_primary = data.get("primary") or (self.dp_outputs[0]["name"] if self.dp_outputs else "")
+        self.dp_layout = {}
+        for out in self.dp_outputs:
+            self.dp_layout[out["name"]] = {
+                "enabled": bool(out["enabled"]), "mode": out["mode"], "x": int(out["x"]), "y": int(out["y"]),
+                "transform": out["transform"], "scale": float(out["scale"]), "vrr": out["vrr"],
+            }
+        self.dp_original = json.loads(json.dumps(self.dp_layout))
+        self.dp_original_primary = self.dp_primary
+        if self.dp_outputs and getattr(self, "dp_selected", None) not in self.dp_layout:
+            self.dp_selected = self.dp_primary or self.dp_outputs[0]["name"]
+
+    def dp_number(self, name):
+        for out in self.dp_outputs:
+            if out["name"] == name:
+                return out["number"]
+        return 0
+
+    def dp_output(self, name):
+        for out in self.dp_outputs:
+            if out["name"] == name:
+                return out
+        return None
+
+    def dp_size(self, name):
+        """Tamanho lógico da tela no layout (modo + rotação + escala)."""
+        cfg = self.dp_layout[name]
+        match = re.match(r"(\d+)x(\d+)@", cfg.get("mode") or "")
+        w, h = (int(match.group(1)), int(match.group(2))) if match else (1920, 1080)
+        if cfg["transform"] in ("90", "270"):
+            w, h = h, w
+        scale = cfg["scale"] or 1.0
+        return max(1, int(round(w / scale))), max(1, int(round(h / scale)))
+
+    def dp_rect(self, name):
+        cfg = self.dp_layout[name]
+        w, h = self.dp_size(name)
+        return cfg["x"], cfg["y"], w, h
+
+    def page_display(self):
+        scroll, content = self.page(
+            "display", "Telas",
+            "Arraste cada tela para a posição real dos seus monitores, escolha a principal e ajuste cada uma.",
+        )
+        self.dp_selected = None
+        self.dp_drag = None
+        self.dp_view = (1.0, 0.0, 0.0, 0.0, 0.0)
+        self.dp_read()
+
+        layout_card = self.card(
+            "Organizar telas",
+            "Clique em uma tela para selecioná-la. Arraste para encaixar ao lado de outra, como no Windows.",
+        )
+        self.dp_area = Gtk.DrawingArea()
+        self.dp_area.set_size_request(-1, 300)
+        self.dp_area.set_hexpand(True)
+        self.dp_area.add_events(
+            Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.BUTTON1_MOTION_MASK
+        )
+        self.dp_area.connect("draw", self.dp_draw)
+        self.dp_area.connect("button-press-event", self.dp_press)
+        self.dp_area.connect("motion-notify-event", self.dp_motion)
+        self.dp_area.connect("button-release-event", self.dp_release)
+        layout_card.pack_start(self.dp_area, False, False, 0)
+
+        actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        actions.pack_start(self.button("Identificar", lambda *_: self.dp_identify()), False, False, 0)
+        actions.pack_start(self.button("Atualizar lista", lambda *_: self.dp_refresh()), False, False, 0)
+        actions.pack_end(self.button("Aplicar", lambda *_: self.dp_apply(), primary=True), False, False, 0)
+        actions.pack_end(self.button("Descartar alterações", lambda *_: self.dp_refresh()), False, False, 0)
+        layout_card.pack_start(actions, False, False, 4)
+        content.pack_start(layout_card, False, False, 0)
+
+        self.dp_props = self.card("", None)
+        content.pack_start(self.dp_props, False, False, 0)
+        self.dp_build_props()
+        return scroll
+
+    # --- desenho / arrasto -------------------------------------------------
+    def dp_compute_view(self, width, height):
+        names = [n for n in self.dp_layout]
+        if not names:
+            return 1.0, 0.0, 0.0, 0.0, 0.0
+        rects = [self.dp_rect(n) for n in names]
+        min_x = min(r[0] for r in rects)
+        min_y = min(r[1] for r in rects)
+        max_x = max(r[0] + r[2] for r in rects)
+        max_y = max(r[1] + r[3] for r in rects)
+        pad_x, pad_y = max(1, (max_x - min_x)) * 0.35, max(1, (max_y - min_y)) * 0.35
+        min_x, min_y, max_x, max_y = min_x - pad_x, min_y - pad_y, max_x + pad_x, max_y + pad_y
+        scale = min(width / max(1.0, max_x - min_x), height / max(1.0, max_y - min_y))
+        off_x = (width - (max_x - min_x) * scale) / 2 - min_x * scale
+        off_y = (height - (max_y - min_y) * scale) / 2 - min_y * scale
+        return scale, off_x, off_y, width, height
+
+    def dp_draw(self, widget, cr):
+        width, height = widget.get_allocated_width(), widget.get_allocated_height()
+        dark = self.theme == "dark"
+        cr.set_source_rgb(*((0.06, 0.06, 0.07) if dark else (0.93, 0.93, 0.94)))
+        cr.paint()
+        if not self.dp_layout:
+            cr.set_source_rgb(0.6, 0.6, 0.6)
+            cr.select_font_face("Inter")
+            cr.set_font_size(14)
+            cr.move_to(24, height / 2)
+            cr.show_text("Nenhuma tela detectada pelo compositor.")
+            return False
+        if self.dp_drag is None:
+            self.dp_view = self.dp_compute_view(width, height)
+        scale, off_x, off_y = self.dp_view[0], self.dp_view[1], self.dp_view[2]
+        order = [n for n in self.dp_layout if n != self.dp_selected] + ([self.dp_selected] if self.dp_selected in self.dp_layout else [])
+        for name in order:
+            x, y, w, h = self.dp_rect(name)
+            rx, ry, rw, rh = x * scale + off_x, y * scale + off_y, w * scale, h * scale
+            enabled = self.dp_layout[name]["enabled"]
+            selected = name == self.dp_selected
+            if dark:
+                cr.set_source_rgb(*((0.16, 0.16, 0.18) if enabled else (0.10, 0.10, 0.11)))
+            else:
+                cr.set_source_rgb(*((1.0, 1.0, 1.0) if enabled else (0.85, 0.85, 0.86)))
+            cr.rectangle(rx, ry, rw, rh)
+            cr.fill_preserve()
+            if selected:
+                cr.set_source_rgb(0.988, 0.722, 0.145)  # #FCB825
+                cr.set_line_width(3.5)
+            else:
+                cr.set_source_rgb(*((0.4, 0.4, 0.43) if dark else (0.6, 0.6, 0.63)))
+                cr.set_line_width(1.5)
+            cr.stroke()
+            cr.set_source_rgb(*((0.96, 0.96, 0.96) if dark else (0.1, 0.1, 0.1)))
+            if not enabled:
+                cr.set_source_rgb(0.5, 0.5, 0.5)
+            cr.select_font_face("Inter", 0, 1)
+            cr.set_font_size(max(18.0, min(rw, rh) * 0.42))
+            label = str(self.dp_number(name))
+            ext = cr.text_extents(label)
+            cr.move_to(rx + rw / 2 - ext.width / 2 - ext.x_bearing, ry + rh / 2 + ext.height / 2 - 4)
+            cr.show_text(label)
+            cr.select_font_face("Inter", 0, 0)
+            cr.set_font_size(11)
+            caption = name + ("  ·  Principal" if name == self.dp_primary else "") + ("  ·  desligada" if not enabled else "")
+            ext = cr.text_extents(caption)
+            cr.move_to(rx + rw / 2 - ext.width / 2, ry + rh - 10)
+            cr.show_text(caption)
+        return False
+
+    def dp_hit(self, px, py):
+        scale, off_x, off_y = self.dp_view[0], self.dp_view[1], self.dp_view[2]
+        order = ([self.dp_selected] if self.dp_selected in self.dp_layout else []) + \
+                [n for n in self.dp_layout if n != self.dp_selected]
+        for name in order:
+            x, y, w, h = self.dp_rect(name)
+            if x * scale + off_x <= px <= (x + w) * scale + off_x and y * scale + off_y <= py <= (y + h) * scale + off_y:
+                return name
+        return None
+
+    def dp_press(self, widget, event):
+        if event.button != 1:
+            return False
+        name = self.dp_hit(event.x, event.y)
+        if not name:
+            return True
+        scale, off_x, off_y = self.dp_view[0], self.dp_view[1], self.dp_view[2]
+        cfg = self.dp_layout[name]
+        self.dp_drag = (name, (event.x - off_x) / scale - cfg["x"], (event.y - off_y) / scale - cfg["y"])
+        if name != self.dp_selected:
+            self.dp_selected = name
+            self.dp_build_props()
+        widget.queue_draw()
+        return True
+
+    def dp_motion(self, widget, event):
+        if not self.dp_drag:
+            return False
+        name, dx, dy = self.dp_drag
+        scale, off_x, off_y = self.dp_view[0], self.dp_view[1], self.dp_view[2]
+        x = int(round((event.x - off_x) / scale - dx))
+        y = int(round((event.y - off_y) / scale - dy))
+        w, h = self.dp_size(name)
+        snap = int(28 / max(scale, 0.01) * 0.5) + 12
+        best_x, best_y = None, None
+        for other in self.dp_layout:
+            if other == name or not self.dp_layout[other]["enabled"]:
+                continue
+            ox, oy, ow, oh = self.dp_rect(other)
+            for target, edge in ((ox + ow, x), (ox - w, x), (ox, x), (ox + ow - w, x)):
+                if abs(edge - target) <= snap and (best_x is None or abs(edge - target) < abs(x - best_x)):
+                    best_x = target
+            for target, edge in ((oy + oh, y), (oy - h, y), (oy, y), (oy + oh - h, y)):
+                if abs(edge - target) <= snap and (best_y is None or abs(edge - target) < abs(y - best_y)):
+                    best_y = target
+        self.dp_layout[name]["x"] = best_x if best_x is not None else x
+        self.dp_layout[name]["y"] = best_y if best_y is not None else y
+        widget.queue_draw()
+        return True
+
+    def dp_release(self, widget, event):
+        if not self.dp_drag:
+            return False
+        name = self.dp_drag[0]
+        self.dp_drag = None
+        self.dp_resolve_overlap(name)
+        widget.queue_draw()
+        return True
+
+    def dp_resolve_overlap(self, name):
+        """Telas não podem se sobrepor: empurra para o lado mais próximo."""
+        for _ in range(4):
+            x, y, w, h = self.dp_rect(name)
+            moved = False
+            for other in self.dp_layout:
+                if other == name or not self.dp_layout[other]["enabled"]:
+                    continue
+                ox, oy, ow, oh = self.dp_rect(other)
+                if x < ox + ow and ox < x + w and y < oy + oh and oy < y + h:
+                    options = ((ox + ow - x, "x", ox + ow), (x + w - ox, "x", ox - w),
+                               (oy + oh - y, "y", oy + oh), (y + h - oy, "y", oy - h))
+                    _cost, axis, value = min(options, key=lambda item: item[0])
+                    self.dp_layout[name][axis] = value
+                    moved = True
+                    break
+            if not moved:
+                break
+
+    # --- painel da tela selecionada ----------------------------------------
+    def dp_modes(self, name):
+        out = self.dp_output(name)
+        return out["modes"] if out else []
+
+    def dp_build_props(self):
+        for child in self.dp_props.get_children():
+            self.dp_props.remove(child)
+        name = self.dp_selected
+        if not name or name not in self.dp_layout:
+            self.dp_props.pack_start(Gtk.Label(label="Nenhuma tela detectada.", xalign=0), False, False, 0)
+            self.dp_props.show_all()
+            return
+        out, cfg = self.dp_output(name), self.dp_layout[name]
+        number = self.dp_number(name)
+        title = Gtk.Label(label=f"Tela {number} · {name}", xalign=0)
+        title.get_style_context().add_class("settings-card-title")
+        self.dp_props.pack_start(title, False, False, 0)
+        model = Gtk.Label(label=out.get("label", name) if out else name, xalign=0)
+        model.get_style_context().add_class("settings-card-subtitle")
+        self.dp_props.pack_start(model, False, False, 0)
+
+        on = Gtk.Switch()
+        on.set_valign(Gtk.Align.CENTER)
+        on.set_active(cfg["enabled"])
+        on.connect("state-set", self.dp_on_enabled)
+        self.dp_props.pack_start(self.row("Usar esta tela", "Desligue para apagar o monitor sem desconectá-lo.", on), False, False, 0)
+
+        primary_text = "Esta é a tela principal" if name == self.dp_primary else "Define onde ficam a área de trabalho e o menu iniciais."
+        primary_btn = self.button("Principal" if name == self.dp_primary else "Definir como principal",
+                                  lambda *_: self.dp_set_primary(), primary=name != self.dp_primary)
+        primary_btn.set_sensitive(name != self.dp_primary and cfg["enabled"])
+        self.dp_props.pack_start(self.row("Tela principal", primary_text, primary_btn), False, False, 0)
+
+        # Resolução e frequência (Hz) em listas separadas, como no Windows
+        resolutions, seen = [], set()
+        for mode in sorted(self.dp_modes(name), key=lambda m: (m["w"] * m["h"], m["w"]), reverse=True):
+            key = f"{mode['w']}x{mode['h']}"
+            if key not in seen:
+                seen.add(key)
+                resolutions.append((key, mode))
+        self.dp_res = Gtk.ComboBoxText()
+        current = re.match(r"(\d+x\d+)@", cfg.get("mode") or "")
+        current_res = current.group(1) if current else ""
+        preferred = next((m for m in self.dp_modes(name) if m["preferred"]), None)
+        for key, mode in resolutions:
+            suffix = " (recomendada)" if preferred and preferred["w"] == mode["w"] and preferred["h"] == mode["h"] else ""
+            self.dp_res.append(key, f"{mode['w']} × {mode['h']}{suffix}")
+        if current_res:
+            self.dp_res.set_active_id(current_res)
+        self.dp_res.connect("changed", self.dp_on_resolution)
+        self.dp_props.pack_start(self.row("Resolução", "Qualidade da imagem: quanto maior, mais nítida e menor a interface.", self.dp_res), False, False, 0)
+
+        self.dp_hz = Gtk.ComboBoxText()
+        self.dp_fill_hz(name, cfg.get("mode") or "")
+        self.dp_hz.connect("changed", self.dp_on_hz)
+        self.dp_props.pack_start(self.row("Taxa de atualização", "Hz que o monitor anuncia para essa resolução.", self.dp_hz), False, False, 0)
+
+        scale = Gtk.ComboBoxText()
+        for value, label in self.DP_SCALES:
+            scale.append(value, label)
+        active = f"{cfg['scale']:g}"
+        scale.set_active_id(active if active in {v for v, _ in self.DP_SCALES} else "1")
+        scale.connect("changed", self.dp_on_scale)
+        self.dp_props.pack_start(self.row("Escala", "Tamanho dos textos e botões nesta tela.", scale), False, False, 0)
+
+        orient = Gtk.ComboBoxText()
+        for value, label in self.DP_ORIENTATIONS:
+            orient.append(value, label)
+        orient.set_active_id(cfg["transform"] if cfg["transform"] in {v for v, _ in self.DP_ORIENTATIONS} else "normal")
+        orient.connect("changed", self.dp_on_orientation)
+        self.dp_props.pack_start(self.row("Orientação", "Use Vertical para monitor em pé.", orient), False, False, 0)
+
+        if out and out.get("vrr") is not None:
+            vrr = Gtk.Switch()
+            vrr.set_valign(Gtk.Align.CENTER)
+            vrr.set_active(bool(cfg.get("vrr")))
+            vrr.connect("state-set", self.dp_on_vrr)
+            self.dp_props.pack_start(self.row("Taxa variável (VRR)", "Adaptive Sync / FreeSync / G-Sync, se o monitor suportar.", vrr), False, False, 0)
+        self.dp_props.show_all()
+
+    def dp_fill_hz(self, name, mode_value):
+        self.dp_hz.remove_all()
+        match = re.match(r"(\d+x\d+)@([\d.]+)", mode_value or "")
+        res = match.group(1) if match else ""
+        for mode in self.dp_modes(name):
+            if f"{mode['w']}x{mode['h']}" == res:
+                self.dp_hz.append(mode["value"], f"{float(mode['hz']):g} Hz")
+        if mode_value:
+            self.dp_hz.set_active_id(mode_value)
+
+    def dp_on_enabled(self, switch, state):
+        if self.dp_selected:
+            self.dp_layout[self.dp_selected]["enabled"] = state
+            if not state and self.dp_primary == self.dp_selected:
+                others = [n for n, c in self.dp_layout.items() if c["enabled"] and n != self.dp_selected]
+                if others:
+                    self.dp_primary = others[0]
+            self.dp_area.queue_draw()
+        return False
+
+    def dp_set_primary(self):
+        if self.dp_selected and self.dp_layout[self.dp_selected]["enabled"]:
+            self.dp_primary = self.dp_selected
+            self.dp_build_props()
+            self.dp_area.queue_draw()
+
+    def dp_on_resolution(self, combo):
+        res = combo.get_active_id()
+        if not res or not self.dp_selected:
+            return
+        cfg = self.dp_layout[self.dp_selected]
+        old = re.match(r"\d+x\d+@([\d.]+)", cfg.get("mode") or "")
+        old_hz = float(old.group(1)) if old else 0.0
+        options = [m for m in self.dp_modes(self.dp_selected) if f"{m['w']}x{m['h']}" == res]
+        if not options:
+            return
+        pick = min(options, key=lambda m: abs(float(m["hz"]) - old_hz)) if old_hz else max(options, key=lambda m: float(m["hz"]))
+        cfg["mode"] = pick["value"]
+        self.dp_fill_hz(self.dp_selected, cfg["mode"])
+        self.dp_area.queue_draw()
+
+    def dp_on_hz(self, combo):
+        value = combo.get_active_id()
+        if value and self.dp_selected:
+            self.dp_layout[self.dp_selected]["mode"] = value
+
+    def dp_on_scale(self, combo):
+        value = combo.get_active_id()
+        if value and self.dp_selected:
+            self.dp_layout[self.dp_selected]["scale"] = float(value)
+            self.dp_resolve_overlap(self.dp_selected)
+            self.dp_area.queue_draw()
+
+    def dp_on_orientation(self, combo):
+        value = combo.get_active_id()
+        if value and self.dp_selected:
+            self.dp_layout[self.dp_selected]["transform"] = value
+            self.dp_resolve_overlap(self.dp_selected)
+            self.dp_area.queue_draw()
+
+    def dp_on_vrr(self, switch, state):
+        if self.dp_selected:
+            self.dp_layout[self.dp_selected]["vrr"] = state
+        return False
+
+    # --- ações ---------------------------------------------------------------
+    def dp_identify(self):
+        subprocess.Popen(["gvc-display", "identify"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+
+    def dp_refresh(self):
+        self.dp_drag = None
+        self.dp_read()
+        self.dp_build_props()
+        self.dp_area.queue_draw()
+
+    def dp_layout_payload(self):
+        """Layout pronto para salvar: posições normalizadas (canto superior esquerdo em 0,0)."""
+        enabled = [n for n, c in self.dp_layout.items() if c["enabled"]]
+        min_x = min((self.dp_layout[n]["x"] for n in enabled), default=0)
+        min_y = min((self.dp_layout[n]["y"] for n in enabled), default=0)
+        outputs = {}
+        for name, cfg in self.dp_layout.items():
+            item = dict(cfg)
+            item["x"] = cfg["x"] - min_x
+            item["y"] = cfg["y"] - min_y
+            outputs[name] = item
+        primary = self.dp_primary if self.dp_primary in enabled else (enabled[0] if enabled else "")
+        return {"primary": primary, "outputs": outputs}
+
+    def dp_write_json(self, filename, payload):
+        directory = HOME / ".cache" / "gvc-os"
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / filename
+        path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        return str(path)
+
+    def dp_apply(self):
+        if not any(c["enabled"] for c in self.dp_layout.values()):
+            self.message("Pelo menos uma tela precisa ficar ligada", "Ligue uma tela antes de aplicar.", True)
+            return
+        new_payload = self.dp_layout_payload()
+        old_payload = {"primary": self.dp_original_primary,
+                       "outputs": json.loads(json.dumps(self.dp_original))}
+        new_file = self.dp_write_json("displays.new.json", new_payload)
+        old_file = self.dp_write_json("displays.old.json", old_payload)
+        result = run_cmd(["gvc-display", "apply", new_file], 20)
+        if result.returncode != 0:
+            run_cmd(["gvc-display", "apply", old_file], 20)
+            self.message("Não foi possível aplicar as telas", result.stderr.strip() or "O compositor recusou o layout.", True)
+            self.dp_refresh()
+            return
+        if self.dp_confirm_keep():
+            run_input_cmd(["gvc-display", "save"], json.dumps(new_payload, ensure_ascii=False), 10)
+            run_cmd(["gvc-wallpaper", "start"], 8)
+            subprocess.Popen(["sh", "-c", "gvc-desktop stop; sleep 0.6; gvc-desktop start"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+            self.dp_refresh()
+        else:
+            run_cmd(["gvc-display", "apply", old_file], 20)
+            self.dp_refresh()
+
+    def dp_confirm_keep(self):
+        """Como no Windows: se a imagem sumir e ninguém confirmar em 15 s, volta ao layout anterior."""
+        dialog = Gtk.MessageDialog(
+            transient_for=self.window, modal=True, message_type=Gtk.MessageType.QUESTION,
+            buttons=Gtk.ButtonsType.NONE, text="Manter estas configurações de tela?",
+        )
+        dialog.add_button("Reverter", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Manter alterações", Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        state = {"left": 15}
+
+        def tick():
+            state["left"] -= 1
+            if state["left"] <= 0:
+                dialog.response(Gtk.ResponseType.CANCEL)
+                return False
+            dialog.format_secondary_text(f"Voltando ao layout anterior em {state['left']} s se você não confirmar.")
+            return True
+
+        dialog.format_secondary_text("Voltando ao layout anterior em 15 s se você não confirmar.")
+        timer = GLib.timeout_add_seconds(1, tick)
+        response = dialog.run()
+        if state["left"] > 0:
+            GLib.source_remove(timer)
+        dialog.destroy()
+        return response == Gtk.ResponseType.OK
 
     def bluetooth_state(self):
         if not shutil.which("bluetoothctl"):

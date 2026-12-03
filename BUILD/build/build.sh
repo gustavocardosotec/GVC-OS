@@ -21,14 +21,14 @@ WORK_DIR="$ROOT_DIR/work"
 CHROOT_DIR="$WORK_DIR/chroot"
 STAGING_DIR="$WORK_DIR/staging"
 OUT_DIR="$ROOT_DIR/out"
-ISO_PATH="$OUT_DIR/gvc-os-v1.2.2-amd64.iso"
+ISO_PATH="$OUT_DIR/gvc-os-v1.3.0-amd64.iso"
 
 DEBIAN_SUITE="${DEBIAN_SUITE:-trixie}"
 DEBIAN_MIRROR="${DEBIAN_MIRROR:-http://deb.debian.org/debian}"
 EXTRA_PACKAGES="${EXTRA_PACKAGES:-}"
 GVC_WORK_PREINSTALL="${GVC_WORK_PREINSTALL:-1}"
 GVC_FIRMWARE="${GVC_FIRMWARE:-1}"
-GVC_VERSION="1.2.2"
+GVC_VERSION="1.3.0"
 GVC_PRODUCT_VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["version"])' "$ROOT_DIR/apps/version.json")"
 GVC_LIVE_USER="gvc"
 
@@ -74,6 +74,18 @@ clean_work() {
   fi
   log "Limpando work/ e out/"
   rm -rf "$WORK_DIR" "$OUT_DIR"
+}
+
+# --- Etapa 0a: quebras de linha ----------------------------------------------
+# Arquivos salvos no Windows (CRLF) quebram scripts e .profile no Linux; normaliza tudo para LF.
+stage_lf() {
+  log "Normalizando quebras de linha (CRLF -> LF)"
+  find "$ROOT_DIR/config" "$ROOT_DIR/tools" "$ROOT_DIR/apps" "$ROOT_DIR/build" \
+    -type f \( -name '*.sh' -o -name '*.py' -o -name '*.json' -o -name '*.css' -o -name '*.ini' -o -name '*.desktop' \
+      -o -name '*.conf' -o -name '*.xml' -o -name '*.list' -o -name '*.jsonc' -o -name '*.themerc' -o -name '*.script' \
+      -o -name '*.plymouth' -o -name '.profile' -o -name '.bashrc' -o -name 'autostart' -o -name 'environment' \
+      -o -name 'config' -o -name 'gvc-*' -o -name 'theme' -o -name 'CREDITS' -o -name 'rc.xml' \) \
+    -exec sed -i 's/\r$//' {} + 2>/dev/null || true
 }
 
 # --- Etapa 0: assets ---------------------------------------------------------
@@ -361,6 +373,31 @@ stage_work() {
   chroot "$CHROOT_DIR" visudo -cf /etc/sudoers.d/gvc-live
 }
 
+# Um kernel x86 válido tem a assinatura "HdrS" no offset 0x202. Sem ela o GRUB mostra
+# "error: invalid magic number" / "you need to load the kernel first".
+check_kernel() {
+  local f="$1" magic
+  [ -s "$f" ] || die "Kernel ausente ou vazio: $f"
+  [ "$(stat -c %s "$f")" -gt 1000000 ] || die "Kernel pequeno demais (truncado?): $f"
+  magic="$(dd if="$f" bs=1 skip=514 count=4 2>/dev/null || true)"
+  [ "$magic" = "HdrS" ] || die "Kernel sem a assinatura Linux (HdrS): $f"
+}
+
+# Confere dentro da ISO final que /live/vmlinuz e /live/initrd.img são idênticos aos de origem.
+verify_iso() {
+  local tmp f
+  tmp="$(mktemp -d)"
+  for f in vmlinuz initrd.img; do
+    xorriso -osirrox on -indev "$ISO_PATH" -extract "/live/$f" "$tmp/$f" >/dev/null 2>&1 \
+      || die "Não foi possível ler /live/$f dentro da ISO."
+    cmp -s "$tmp/$f" "$STAGING_DIR/live/$f" || die "/live/$f dentro da ISO difere do original (ISO corrompida)."
+  done
+  check_kernel "$tmp/vmlinuz"
+  rm -rf "$tmp"
+  ( cd "$OUT_DIR" && sha256sum "$(basename "$ISO_PATH")" > "$(basename "$ISO_PATH").sha256" )
+  log "ISO verificada: kernel íntegro. SHA-256 em $ISO_PATH.sha256"
+}
+
 # --- Etapa 5: SquashFS e ISO ---------------------------------------------------
 stage_iso() {
   log "Preparando staging da ISO"
@@ -376,8 +413,10 @@ stage_iso() {
   kernel="$(ls "$CHROOT_DIR"/boot/vmlinuz-*   | sort -V | tail -n1)"
   initrd="$(ls "$CHROOT_DIR"/boot/initrd.img-* | sort -V | tail -n1)"
   [ -f "$kernel" ] && [ -f "$initrd" ] || die "Kernel/initrd não encontrados no chroot."
-  cp "$kernel" "$STAGING_DIR/live/vmlinuz"
-  cp "$initrd" "$STAGING_DIR/live/initrd.img"
+  cp -L "$kernel" "$STAGING_DIR/live/vmlinuz"
+  cp -L "$initrd" "$STAGING_DIR/live/initrd.img"
+  check_kernel "$STAGING_DIR/live/vmlinuz"
+  [ "$(stat -c %s "$STAGING_DIR/live/initrd.img")" -gt 1000000 ] || die "initrd.img suspeito (muito pequeno)."
 
   log "Gerando SquashFS (xz) - pode demorar"
   mksquashfs "$CHROOT_DIR" "$STAGING_DIR/live/filesystem.squashfs" \
@@ -385,6 +424,17 @@ stage_iso() {
     -e .gvc-debootstrap-done
 
   cat > "$STAGING_DIR/boot/grub/grub.cfg" <<'GRUBCFG'
+insmod part_gpt
+insmod part_msdos
+insmod iso9660
+insmod fat
+insmod ext2
+insmod search
+insmod search_fs_file
+
+# Acha a mídia pelo arquivo do kernel: funciona em ISO, pendrive gravado em modo DD ou extraído em FAT32.
+search --no-floppy --file --set=root /live/vmlinuz
+
 set default=0
 set timeout=5
 set color_normal=white/black
@@ -413,11 +463,13 @@ GRUBCFG
   log "Gerando ISO híbrida BIOS + UEFI"
   rm -f "$ISO_PATH"
   grub-mkrescue -o "$ISO_PATH" "$STAGING_DIR" -- -volid GVC_OS
+  verify_iso
 }
 
 main() {
   check_env
   if [ "${1:-}" = "--clean" ]; then clean_work; fi
+  stage_lf
   stage_assets
   stage_debootstrap
   stage_chroot

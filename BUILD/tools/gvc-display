@@ -1,0 +1,335 @@
+#!/usr/bin/env python3
+"""gvc-display - telas e monitores do GVC OS (1.3.0).
+
+  gvc-display list              JSON com as saídas de vídeo lidas ao vivo do compositor (wlr-randr)
+  gvc-display apply [arquivo]   aplica um layout (JSON) de uma vez; sem arquivo usa o layout salvo
+  gvc-display save  [arquivo]   salva o layout (JSON, lido do arquivo ou da entrada padrão) sem aplicar
+  gvc-display restore           aplica o layout salvo (usado ao iniciar a sessão)
+  gvc-display identify [N]      mostra o número de cada tela por 3 segundos (ou só da tela N)
+  gvc-display primary           imprime o nome da tela principal
+
+Layout salvo: ~/.config/gvc-os/displays.json
+  {"primary": "DP-1", "outputs": {"DP-1": {"enabled": true, "mode": "1920x1080@60.000",
+   "x": 0, "y": 0, "transform": "normal", "scale": 1.0, "vrr": false}}}
+Nada é fixo: nomes, modos e posições vêm do hardware ligado no momento.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+CONF_DIR = os.path.join(HOME, ".config", "gvc-os")
+CONF = os.environ.get("GVC_DISPLAY_CONFIG") or os.path.join(CONF_DIR, "displays.json")
+PRIMARY_FILE = os.path.join(CONF_DIR, "primary-output")
+TRANSFORMS = ("normal", "90", "180", "270")
+
+
+# ------------------------------------------------------------------ leitura
+def read_outputs():
+    """Lê as saídas pelo wlr-randr. Retorna lista de dicionários (ordem do compositor)."""
+    try:
+        result = subprocess.run(["wlr-randr"], capture_output=True, text=True, timeout=8)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if result.returncode != 0:
+        return []
+    outputs, cur = [], None
+    for line in result.stdout.splitlines():
+        if not line.strip():
+            continue
+        if not line[0].isspace():
+            match = re.match(r'^(\S+)\s*(?:"(.*)")?', line)
+            cur = {"name": match.group(1), "desc": (match.group(2) or "").strip(),
+                   "enabled": True, "modes": [], "x": 0, "y": 0, "transform": "normal",
+                   "scale": 1.0, "vrr": None, "make": "", "model": "", "mode": ""}
+            outputs.append(cur)
+            continue
+        if cur is None:
+            continue
+        text = line.strip()
+        if text.startswith("Make:"):
+            cur["make"] = text.split(":", 1)[1].strip()
+        elif text.startswith("Model:"):
+            cur["model"] = text.split(":", 1)[1].strip()
+        elif text.startswith("Enabled:"):
+            cur["enabled"] = text.split(":", 1)[1].strip().lower() in ("yes", "true")
+        elif text.startswith("Position:"):
+            try:
+                x, y = text.split(":", 1)[1].strip().split(",")
+                cur["x"], cur["y"] = int(x), int(y)
+            except ValueError:
+                pass
+        elif text.startswith("Transform:"):
+            value = text.split(":", 1)[1].strip()
+            cur["transform"] = value if value in TRANSFORMS else "normal"
+        elif text.startswith("Scale:"):
+            try:
+                cur["scale"] = float(text.split(":", 1)[1].strip())
+            except ValueError:
+                pass
+        elif text.startswith("Adaptive Sync:"):
+            cur["vrr"] = text.split(":", 1)[1].strip().lower() == "enabled"
+        else:
+            match = re.match(r"(\d+)x(\d+) px, ([\d.]+) Hz(.*)", text)
+            if match:
+                w, h, hz, flags = match.groups()
+                mode = {"w": int(w), "h": int(h), "hz": hz, "value": f"{w}x{h}@{hz}",
+                        "current": "current" in flags, "preferred": "preferred" in flags}
+                cur["modes"].append(mode)
+                if mode["current"]:
+                    cur["mode"] = mode["value"]
+    for out in outputs:
+        if not out["mode"] and out["modes"]:
+            preferred = [m for m in out["modes"] if m["preferred"]]
+            out["mode"] = (preferred or out["modes"])[0]["value"]
+        out["label"] = " ".join(p for p in (out["make"], out["model"]) if p) or out["desc"] or out["name"]
+    return outputs
+
+
+def logical_size(out):
+    """Tamanho lógico (como o compositor posiciona): modo girado e dividido pela escala."""
+    match = re.match(r"(\d+)x(\d+)@", out.get("mode", "") or "")
+    if not match:
+        return 1920, 1080
+    w, h = int(match.group(1)), int(match.group(2))
+    if out.get("transform") in ("90", "270"):
+        w, h = h, w
+    scale = float(out.get("scale") or 1.0) or 1.0
+    return int(round(w / scale)), int(round(h / scale))
+
+
+# ------------------------------------------------------------------ layout salvo
+def load_layout(path=None):
+    try:
+        with open(path or CONF, encoding="utf-8") as fh:
+            data = json.load(fh)
+        if isinstance(data, dict) and isinstance(data.get("outputs"), dict):
+            return data
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def save_layout(layout, path=None):
+    path = path or CONF
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(layout, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
+    os.replace(tmp, path)
+    primary = layout.get("primary")
+    if primary:
+        with open(PRIMARY_FILE, "w", encoding="utf-8") as fh:
+            fh.write(primary + "\n")
+
+
+def primary_name():
+    layout = load_layout()
+    names = [o["name"] for o in read_outputs()]
+    if layout.get("primary") in names:
+        return layout["primary"]
+    return names[0] if names else ""
+
+
+# ------------------------------------------------------------------ aplicar
+def build_args(layout, outputs, with_vrr=True):
+    known = {o["name"]: o for o in outputs}
+    args = ["wlr-randr"]
+    enabled_any = False
+    for name, cfg in layout.get("outputs", {}).items():
+        if name not in known:
+            continue
+        args += ["--output", name]
+        if not cfg.get("enabled", True):
+            args += ["--off"]
+            continue
+        enabled_any = True
+        mode = cfg.get("mode") or known[name].get("mode")
+        args += ["--on"]
+        if mode:
+            args += ["--mode", mode if mode.endswith("Hz") else mode + "Hz"]
+        args += ["--pos", f"{int(cfg.get('x', 0))},{int(cfg.get('y', 0))}"]
+        transform = cfg.get("transform", "normal")
+        args += ["--transform", transform if transform in TRANSFORMS else "normal"]
+        args += ["--scale", f"{float(cfg.get('scale', 1.0)):g}"]
+        if with_vrr and cfg.get("vrr") is not None and known[name].get("vrr") is not None:
+            args += ["--adaptive-sync", "enabled" if cfg["vrr"] else "disabled"]
+    return args, enabled_any
+
+
+def apply_layout(layout):
+    """Aplica tudo numa chamada. Devolve (ok, mensagem). Nunca desliga todas as telas."""
+    outputs = read_outputs()
+    if not outputs:
+        return False, "Não foi possível falar com o compositor (wlr-randr)."
+    args, enabled_any = build_args(layout, outputs)
+    if len(args) <= 1:
+        return False, "Nada para aplicar."
+    if not enabled_any:
+        return False, "Pelo menos uma tela precisa ficar ligada."
+    result = subprocess.run(args, capture_output=True, text=True, timeout=15)
+    if result.returncode != 0 and "adaptive" in (result.stderr or "").lower():
+        args, _ = build_args(layout, outputs, with_vrr=False)
+        result = subprocess.run(args, capture_output=True, text=True, timeout=15)
+    if result.returncode != 0:
+        return False, (result.stderr or result.stdout or "wlr-randr falhou").strip()
+    return True, "ok"
+
+
+def current_as_layout():
+    outputs = read_outputs()
+    layout = {"primary": primary_name(), "outputs": {}}
+    for o in outputs:
+        layout["outputs"][o["name"]] = {
+            "enabled": o["enabled"], "mode": o["mode"], "x": o["x"], "y": o["y"],
+            "transform": o["transform"], "scale": o["scale"], "vrr": o["vrr"]}
+    return layout
+
+
+# ------------------------------------------------------------------ identificar
+def maybe_preload():
+    """gtk-layer-shell precisa ser carregado antes da libwayland-client (LD_PRELOAD no Python)."""
+    if os.environ.get("GVC_DISPLAY_PRELOADED") or not os.environ.get("WAYLAND_DISPLAY"):
+        return
+    import ctypes.util
+    lib = ctypes.util.find_library("gtk-layer-shell")
+    if not lib:
+        return
+    env = dict(os.environ)
+    env["GVC_DISPLAY_PRELOADED"] = "1"
+    env["LD_PRELOAD"] = (lib + " " + env["LD_PRELOAD"]).strip() if env.get("LD_PRELOAD") else lib
+    try:
+        os.execvpe(sys.executable, [sys.executable, os.path.abspath(__file__)] + sys.argv[1:], env)
+    except OSError:
+        pass
+
+
+def identify(only=None):
+    maybe_preload()
+    import gi
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    from gi.repository import Gdk, GLib, Gtk
+    try:
+        gi.require_version("GtkLayerShell", "0.1")
+        from gi.repository import GtkLayerShell
+        layered = bool(GtkLayerShell.is_supported())
+    except (ValueError, ImportError):
+        GtkLayerShell, layered = None, False
+
+    outputs = [o for o in read_outputs() if o["enabled"]]
+    all_outputs = read_outputs()
+    numbers = {o["name"]: i + 1 for i, o in enumerate(all_outputs)}
+    display = Gdk.Display.get_default()
+    windows = []
+    css = Gtk.CssProvider()
+    css.load_from_data(b"""
+      window.gvc-identify { background: rgba(10,10,10,0.88); border-radius: 28px;
+                            border: 3px solid #FCB825; }
+      label.gvc-identify-num { color: #FCB825; font-size: 140px; font-weight: 800; }
+      label.gvc-identify-name { color: #FFFFFF; font-size: 22px; }
+    """)
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+
+    for out in outputs:
+        number = numbers[out["name"]]
+        if only and number != only:
+            continue
+        lw, lh = logical_size(out)
+        target = None
+        for i in range(display.get_n_monitors()):
+            mon = display.get_monitor(i)
+            geo = mon.get_geometry()
+            if geo.x == out["x"] and geo.y == out["y"]:
+                target = mon
+                break
+        win = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+        win.get_style_context().add_class("gvc-identify")
+        win.set_app_paintable(True)
+        win.set_decorated(False)
+        win.set_resizable(False)
+        win.set_default_size(260, 260)
+        visual = win.get_screen().get_rgba_visual()
+        if visual:
+            win.set_visual(visual)
+        if layered and GtkLayerShell is not None:
+            GtkLayerShell.init_for_window(win)
+            GtkLayerShell.set_namespace(win, "gvc-identify")
+            GtkLayerShell.set_layer(win, GtkLayerShell.Layer.OVERLAY)
+            if target is not None:
+                GtkLayerShell.set_monitor(win, target)
+            GtkLayerShell.set_keyboard_mode(win, GtkLayerShell.KeyboardMode.NONE)
+            GtkLayerShell.set_exclusive_zone(win, -1)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        box.set_border_width(24)
+        num = Gtk.Label(label=str(number))
+        num.get_style_context().add_class("gvc-identify-num")
+        name = Gtk.Label(label=out["name"])
+        name.get_style_context().add_class("gvc-identify-name")
+        box.pack_start(num, True, True, 0)
+        box.pack_start(name, False, False, 0)
+        win.add(box)
+        win.show_all()
+        windows.append(win)
+
+    if not windows:
+        return 0
+    GLib.timeout_add(3000, Gtk.main_quit)
+    Gtk.main()
+    return 0
+
+
+# ------------------------------------------------------------------ CLI
+def main(argv):
+    cmd = argv[1] if len(argv) > 1 else ""
+    if cmd == "list":
+        outputs = read_outputs()
+        for i, o in enumerate(outputs):
+            o["number"] = i + 1
+        print(json.dumps({"primary": primary_name(), "outputs": outputs}, ensure_ascii=False))
+        return 0 if outputs else 1
+    if cmd == "apply":
+        layout = load_layout(argv[2] if len(argv) > 2 else None)
+        if not layout:
+            print("Nenhum layout para aplicar.", file=sys.stderr)
+            return 1
+        ok, msg = apply_layout(layout)
+        if not ok:
+            print(msg, file=sys.stderr)
+        return 0 if ok else 1
+    if cmd == "save":
+        if len(argv) > 2:
+            with open(argv[2], encoding="utf-8") as fh:
+                layout = json.load(fh)
+        else:
+            layout = json.load(sys.stdin)
+        save_layout(layout)
+        return 0
+    if cmd == "restore":
+        layout = load_layout()
+        if not layout:
+            return 0  # primeira sessão: usa o que o compositor escolheu
+        names = {o["name"] for o in read_outputs()}
+        saved = set(layout.get("outputs", {}))
+        if not saved or not saved.issubset(names):
+            # outro hardware (ex.: pendrive em outro PC): ignora o layout salvo e usa o automático
+            return 0
+        ok, msg = apply_layout(layout)
+        if not ok:
+            print(msg, file=sys.stderr)
+        return 0
+    if cmd == "identify":
+        only = int(argv[2]) if len(argv) > 2 and argv[2].isdigit() else None
+        return identify(only)
+    if cmd == "primary":
+        print(primary_name())
+        return 0
+    print(__doc__.strip())
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

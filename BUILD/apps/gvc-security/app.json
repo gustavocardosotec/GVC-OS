@@ -5,5 +5,5 @@
   "exec": "python3 main.py",
   "category": "Sistema",
   "description": "Firewall, portas abertas, permissões e auditoria",
-  "version": "1.2.2"
+  "version": "1.3.0"
 }

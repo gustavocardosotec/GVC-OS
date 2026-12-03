@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""gvc-desktop - área de trabalho do GVC OS (1.2.2).
+"""gvc-desktop - área de trabalho do GVC OS (1.3.0).
 
 Substitui o PCManFM --desktop, que é um cliente X11 e não funciona como desktop no labwc/Wayland.
 Aqui a área de trabalho é uma superfície layer-shell (camada BOTTOM, acima do papel de parede e
@@ -28,7 +28,7 @@ import json
 import os
 import sys
 
-VERSION = "1.2.2"
+VERSION = "1.3.0"
 HOME = os.path.expanduser("~")
 CONF_DIR = os.path.join(HOME, ".config", "gvc-os")
 CONF = os.environ.get("GVC_DESKTOP_CONFIG") or os.path.join(CONF_DIR, "desktop.json")
@@ -445,6 +445,19 @@ def run():
                     supported = False
             if supported:
                 GtkLayerShell.init_for_window(win)
+                # Tela principal (Configurações > Telas): os ícones ficam nela quando há vários monitores
+                try:
+                    info = json.loads(subprocess.run(["gvc-display", "list"], capture_output=True, text=True, timeout=6).stdout)
+                    main_out = next((o for o in info.get("outputs", []) if o["name"] == info.get("primary") and o["enabled"]), None)
+                    if main_out is not None:
+                        gdisplay = Gdk.Display.get_default()
+                        for idx in range(gdisplay.get_n_monitors()):
+                            geo = gdisplay.get_monitor(idx).get_geometry()
+                            if geo.x == main_out["x"] and geo.y == main_out["y"]:
+                                GtkLayerShell.set_monitor(win, gdisplay.get_monitor(idx))
+                                break
+                except Exception:
+                    pass
                 GtkLayerShell.set_namespace(win, "gvc-desktop")
                 GtkLayerShell.set_layer(win, GtkLayerShell.Layer.BOTTOM)
                 for edge in (GtkLayerShell.Edge.LEFT, GtkLayerShell.Edge.RIGHT, GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.BOTTOM):

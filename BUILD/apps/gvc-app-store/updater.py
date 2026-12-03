@@ -74,7 +74,7 @@ def verify_manifest(manifest):
 
 def fetch_manifest(url):
     require_https(url)
-    request = urllib.request.Request(url, headers={"User-Agent": "GVC-OS-Updater/1.2.2", "Accept": "application/json"})
+    request = urllib.request.Request(url, headers={"User-Agent": "GVC-OS-Updater/1.3.0", "Accept": "application/json"})
     with urllib.request.urlopen(request, timeout=12) as response:
         require_https(response.geturl())
         raw = response.read(MAX_MANIFEST_SIZE + 1)
@@ -94,7 +94,7 @@ def download_artifact(manifest, progress=None):
     downloads.mkdir(parents=True, exist_ok=True)
     target = downloads / f"GVC-OS-update-{version}.deb"
     temporary = target.with_suffix(target.suffix + ".part")
-    request = urllib.request.Request(artifact["url"], headers={"User-Agent": "GVC-OS-Updater/1.2.2"})
+    request = urllib.request.Request(artifact["url"], headers={"User-Agent": "GVC-OS-Updater/1.3.0"})
     digest = hashlib.sha256()
     total = 0
     try:

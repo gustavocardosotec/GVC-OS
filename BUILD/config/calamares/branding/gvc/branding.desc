@@ -8,10 +8,10 @@ windowPlacement: center
 strings:
   productName: GVC OS
   shortProductName: GVC OS
-  version: "1.2.2"
-  shortVersion: "1.2.2"
-  versionedName: GVC OS 1.2.2
-  shortVersionedName: GVC OS 1.2.2
+  version: "1.3.0"
+  shortVersion: "1.3.0"
+  versionedName: GVC OS 1.3.0
+  shortVersionedName: GVC OS 1.3.0
   bootloaderEntryName: GVC OS
   productUrl: https://www.instagram.com/gvc.dev/
 images:

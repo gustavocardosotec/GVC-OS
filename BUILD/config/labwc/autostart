@@ -5,6 +5,9 @@ mkdir -p "$HOME/.cache"
 # Ambiente para serviços D-Bus / systemd --user
 dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE >/dev/null 2>&1 &
 
+# Telas: restaura o layout salvo (posição, principal, rotação, Hz). Em outro PC (nomes de saída diferentes) usa o automático.
+gvc-display restore >>"$HOME/.cache/gvc-display.log" 2>&1 || true
+
 # Área de trabalho própria do GVC OS (layer-shell): ícones, Lixeira, seleção e menu do botão direito.
 # A área de trabalho é a única pasta especial criada no perfil novo. As demais
 # categorias aparecem no Explorer sem criar pastas vazias no diretório pessoal.
