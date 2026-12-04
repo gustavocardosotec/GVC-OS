@@ -9,7 +9,7 @@
     "passthrough": false,
     "modules-left": ["image#logo", "wlr/window", "custom/m-arquivo", "custom/m-editar", "custom/m-exibir", "custom/m-ir", "custom/m-janela", "custom/m-ajuda"],
     "modules-center": [],
-    "modules-right": ["image#kbd", "tray", "image#vol", "image#batt", "image#search", "image#controls", "image#notif", "custom/clock", "image#power"],
+    "modules-right": ["image#kbd", "tray", "image#vol", "image#batt", "image#search", "image#controls", "image#notif", "clock", "image#power"],
 
     "image#logo": { "path": "/usr/share/gvc-os/gvc-logo-start-48.png", "size": 20, "tooltip": false, "on-click": "gvc-menu" },
     "wlr/window": { "format": "{app_id}", "icon": false, "max-length": 28, "tooltip": false,
@@ -23,7 +23,7 @@
     "custom/m-ajuda": { "format": "Ajuda", "tooltip": false, "on-click": "gvc-appmenu ajuda" },
     "image#kbd": { "exec": "gvc-scrolllock icon", "interval": "once", "signal": 8, "size": 18, "tooltip": false, "on-click": "gvc-scrolllock" },
     "image#vol": { "path": "/usr/share/gvc-os/icons/bar-volume.png", "size": 18, "tooltip": false, "on-click": "gvc-volume" },
-    "image#batt": { "exec": "gvc-battery-icon", "interval": 10, "signal": 11, "size": 34, "tooltip": false, "on-click": "gvc-settings --menu power" },
+    "image#batt": { "exec": "gvc-battery-icon", "interval": 20, "size": 30, "tooltip": false, "on-click": "gvc-settings --menu power" },
     "image#search": { "path": "/usr/share/gvc-os/icons/bar-search.png", "size": 16, "tooltip": false, "on-click": "gvc-menu" },
     "image#notif": { "exec": "gvc-notify icon", "interval": "once", "signal": 10, "size": 18, "tooltip": false, "on-click": "gvc-notify toggle", "on-click-right": "gvc-notify dnd toggle" },
     "image#controls": { "path": "/usr/share/gvc-os/icons/bar-controls.png", "size": 18, "tooltip": false, "on-click": "gvc-settings" },
@@ -36,14 +36,19 @@
       "tooltip-format": "{ifname} {ipaddr}",
       "on-click": "gvc-comands -e nmtui"
     },
-    "custom/clock": {
-      "exec": "date '+%a %d %b  %H:%M'",
-      "interval": 20,
-      "tooltip": false,
-      "on-click": "gvc-settings --menu time"
+    "pulseaudio": { "format": "Vol {volume}%", "format-muted": "Mudo", "tooltip": false, "on-click": "gvc-volume" },
+    "custom/battery": {
+      "exec": "gvc-battery",
+      "return-type": "json",
+      "format": "{text}",
+      "tooltip": true,
+      "tooltip-format": "{tooltip}",
+      "interval": 30,
+      "on-click": "gvc-settings --menu power"
     },
     "clock": {
-      "format": "{:%a %d %b  %H:%M}",
+      "locale": "pt_BR.UTF-8",
+      "format": "{:L%a %d de %b  %H:%M}",
       "tooltip-format": "<tt>{calendar}</tt>",
       "calendar": { "mode": "month", "format": { "today": "<span color='#78aaf5'><b>{}</b></span>" } },
       "on-click": "gvc-settings --menu time"
@@ -54,7 +59,7 @@
     "layer": "bottom",
     "position": "bottom",
     "mode": "dock",
-    "height": __DOCK_HEIGHT__,
+    "height": 70,
     "spacing": 2,
     "exclusive": true,
     "passthrough": false,

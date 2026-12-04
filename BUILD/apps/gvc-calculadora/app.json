@@ -4,5 +4,6 @@
   "icon": "icon.png",
   "exec": "python3 main.py",
   "category": "Utilitários",
-  "description": "Calculadora padrão, científica e conversor de unidades"
+  "description": "Calculadora padrão, científica e conversor de unidades",
+  "version": "2.1.1"
 }

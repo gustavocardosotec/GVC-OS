@@ -2,11 +2,11 @@
 # Menu de energia do GVC OS (desligar, reiniciar, suspender, sair).
 set -euo pipefail
 choice="$(printf '%s\n' "Desligar" "Reiniciar" "Suspender" "Sair da sessão" "Cancelar" \
-  | gvc-popmenu --dmenu --insensitive --prompt 'Energia' --width 360 --height 260 || true)"
+  | wofi --dmenu --insensitive --prompt 'Energia' --width 360 --height 260 || true)"
 case "$choice" in
-  "Desligar")       gvc-sound desktop-logout --wait || true; exec systemctl poweroff ;;
-  "Reiniciar")      gvc-sound desktop-logout --wait || true; exec systemctl reboot ;;
-  "Suspender")      exec systemctl suspend ;;
+  "Desligar")       gvc-sound desktop-logout --wait || true; exec sudo -n /usr/bin/systemctl poweroff ;;
+  "Reiniciar")      gvc-sound desktop-logout --wait || true; exec sudo -n /usr/bin/systemctl reboot ;;
+  "Suspender")      exec sudo -n /usr/bin/systemctl suspend ;;
   "Sair da sessão") gvc-sound desktop-logout --wait || true; exec labwc --exit ;;
   *)                exit 0 ;;
 esac

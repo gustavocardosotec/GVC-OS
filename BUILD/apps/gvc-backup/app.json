@@ -4,5 +4,6 @@
   "icon": "icon.png",
   "exec": "python3 main.py",
   "category": "Sistema",
-  "description": "Backup incremental de pastas do /home com rsync"
+  "description": "Backup incremental de pastas do /home com rsync",
+  "version": "2.1.1"
 }

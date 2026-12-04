@@ -4,5 +4,6 @@
   "icon": "icon.png",
   "exec": "python3 main.py",
   "category": "Utilitários",
-  "description": "Previsão do tempo atual e dos próximos 7 dias (Open-Meteo)"
+  "description": "Previsão do tempo atual e dos próximos 7 dias (Open-Meteo)",
+  "version": "2.1.1"
 }

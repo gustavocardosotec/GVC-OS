@@ -4,5 +4,6 @@
   "icon": "icon.png",
   "exec": "python3 main.py",
   "category": "Internet",
-  "description": "Mapa interativo com tiles do OpenStreetMap e busca"
+  "description": "Mapa interativo com tiles do OpenStreetMap e busca",
+  "version": "2.1.1"
 }

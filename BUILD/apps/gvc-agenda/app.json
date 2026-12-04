@@ -4,5 +4,6 @@
   "icon": "icon.png",
   "exec": "python3 main.py",
   "category": "Produtividade",
-  "description": "Calendário mensal/semanal com compromissos e lembretes"
+  "description": "Calendário mensal/semanal com compromissos e lembretes",
+  "version": "2.1.1"
 }

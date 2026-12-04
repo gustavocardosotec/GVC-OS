@@ -8,7 +8,6 @@ if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ] && [ "$(tty)" = "/dev/
   safe=0
   if command -v systemd-detect-virt >/dev/null 2>&1 && systemd-detect-virt -q; then safe=1; fi
   if grep -qwE 'nomodeset|gvc.safe=1' /proc/cmdline 2>/dev/null; then safe=1; fi
-  export LANG=pt_BR.UTF-8 LC_TIME=pt_BR.UTF-8
   export XDG_CURRENT_DESKTOP=labwc XDG_SESSION_TYPE=wayland
   mkdir -p "$HOME/.cache"
   # Sem 'exec': se o compositor falhar, o terminal continua disponível (e o log fica em ~/.cache/labwc.log).

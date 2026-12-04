@@ -4,5 +4,6 @@
   "icon": "icon.png",
   "exec": "python3 main.py",
   "category": "Utilitários",
-  "description": "Captura de tela inteira, janela ou área com timer"
+  "description": "Captura de tela inteira, janela ou área com timer",
+  "version": "2.1.1"
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""gvc-sound-watch - toca os sons de hardware e de rede do GVC OS.
+"""gvc-sound-watch - toca os sons de hardware e de rede do GVC OS (2.0).
 
 Roda em segundo plano na sessão (iniciado pelo autostart do labwc) e observa:
   * USB conectado / removido            -> device-added / device-removed   (udevadm monitor)
@@ -171,8 +171,6 @@ def watch_power():
         ac, pct, dis = power_state()
         if ac is not None and prev_ac is not None and ac != prev_ac:
             play("power-plug" if ac else "power-unplug", 1.5)
-            # Atualiza imediatamente o indicador de bateria da barra superior.
-            subprocess.run(["pkill", "-RTMIN+11", "waybar"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if ac is not None:
             prev_ac = ac
         fire, warned = battery_alert(pct, dis, warned)

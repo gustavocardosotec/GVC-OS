@@ -4,5 +4,6 @@
   "icon": "icon.png",
   "exec": "python3 main.py",
   "category": "Internet",
-  "description": "Cliente de e-mail leve IMAP/SMTP"
+  "description": "Cliente de e-mail leve IMAP/SMTP",
+  "version": "2.1.1"
 }

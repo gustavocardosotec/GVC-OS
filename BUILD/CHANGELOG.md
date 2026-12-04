@@ -1,18 +1,5 @@
 # GVC OS - histórico de versões
 
-## 2.2 (estabilização e correções gerais)
-- G1: sudoers permanente por grupo para UFW e leitura de DMI da memória; UFW habilitado no sistema instalado com política de entrada DROP; energia usa systemd/logind sem depender do sudoers live.
-- Ambiente da sessão define `LANG`/`LC_TIME` pt_BR; relógio principal usa `custom/clock` com fallback via `date`; padding da barra superior reduzido.
-- Bateria: SVG 34×18 com percentual maior e raio ao carregar; módulo oculto em PCs sem bateria e atualizado por sinal ao conectar/desconectar o carregador; página Energia e bateria adicionada.
-- Janelas: Chrome usa decoração do labwc, flags Wayland e tamanho/posição inicial menores; botões de janela regenerados como bolinhas coloridas com símbolos pretos.
-- Menu Iniciar: superfície layer-shell no monitor principal, mantendo barra superior e dock visíveis; altura/margem da dock centralizadas em `config/gvc-layout.conf`.
-- Menus: novo `gvc-popmenu` GTK3 com ícones, descrições, seleção por clique, fechamento por foco e posicionamento acima do ponteiro; wofi dmenu removido dos cinco scripts; diálogos do desktop agora são modais/transientes e recebem tema GTK.
-- Área de trabalho: vista interativa por monitor, posições salvas por saída e pixel (encaixe suave de 8 px), criação no ponto clicado, mover entre monitores pelo menu de contexto e fallback sem perder posição quando um monitor desconecta; criação pergunta o nome antes de criar; Lixeira removida da área de trabalho.
-- Configurações: motivo real de falha do firewall, cartões simples de hardware com detalhes técnicos recolhidos e coleta em thread; tipo/velocidade de RAM via dmidecode; modos Estender/Duplicar/Somente tela, Super+P e atualização das vistas do desktop.
-- App Store reescrita em GTK3: catálogo APT/Flatpak/AppStream dinâmico, cartões, detalhes, ícones/capturas quando disponíveis, notas somente quando reais, instalados, atualizações, fila de operações, progresso/cancelamento, verificação do GVC OS separada e monitor `--updates-only` preservado no autostart.
-- Dock padrão limitada a GVC Explorer, DOCS, SHEETS e SLIDES; arquivos de sincronização de desenvolvimento atualizados para copiar novas configurações, permissões e versões.
-- Versão do sistema, aplicativos, branding, ISO e pacotes atualizada para 2.2.
-
 ## 2.1.1 (correções do teste prático)
 - Barra superior: data e hora voltam a aparecer (o formato `%-d` não é aceito pelo waybar); a bateria agora mostra a porcentagem DENTRO do ícone (novo `gvc-battery-icon`: verde carregando, vermelho abaixo de 20 %).
 - Janelas: botões viram bolinhas lisas da cor (vermelho, amarelo, verde); o símbolo só aparece ao passar o mouse; `corner-radius` nos temas do labwc (cantos arredondados em labwc >= 0.8).

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""gvc-notifyd - notificações do GVC OS.
+"""gvc-notifyd - notificações do GVC OS (2.1.1).
 
 Serviço org.freedesktop.Notifications (o mesmo que Chrome, aplicativos e notify-send usam):
   * popup no canto superior direito (translúcido, cantos arredondados), some sozinho em poucos segundos;
@@ -16,16 +16,9 @@ import re
 import subprocess
 import sys
 import time
-from pathlib import Path
 from urllib.parse import unquote
 
-APP_VERSION_DIR = Path("/opt/gvc/apps")
-if not (APP_VERSION_DIR / "gvc_version.py").is_file():
-    APP_VERSION_DIR = Path(__file__).resolve().parent.parent / "apps"
-sys.path.insert(0, str(APP_VERSION_DIR))
-from gvc_version import get_version
-
-VERSION = get_version()
+VERSION = "2.1.1"
 MAX_HISTORY = 150
 HOME = os.path.expanduser("~")
 DATA = os.path.join(os.environ.get("XDG_DATA_HOME", os.path.join(HOME, ".local/share")), "gvc-os")

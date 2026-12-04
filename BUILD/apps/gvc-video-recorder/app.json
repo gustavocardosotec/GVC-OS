@@ -4,5 +4,6 @@
   "icon": "icon.png",
   "exec": "python3 main.py",
   "category": "Multimídia",
-  "description": "Gravador de tela e webcam com ffmpeg"
+  "description": "Gravador de tela e webcam com ffmpeg",
+  "version": "2.1.1"
 }

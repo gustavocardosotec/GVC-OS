@@ -6,7 +6,7 @@
 #                           Abrir Downloads|gvc-explorer "$HOME/Downloads"
 # Sem o arquivo, valem os menus padrão abaixo.
 set -u
-pick() { gvc-popmenu --dmenu --prompt "$1" --lines "$2" --insensitive 2>/dev/null; }
+pick() { wofi --dmenu --prompt "$1" --lines "$2" --insensitive 2>/dev/null; }
 user_menu() {
   local f="$HOME/.config/gvc-os/menus/$1.menu" label cmd n
   [ -s "$f" ] || return 1

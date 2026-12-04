@@ -4,5 +4,6 @@
   "icon": "icon.png",
   "exec": "python3 main.py",
   "category": "Multimídia",
-  "description": "Reprodutor de áudio e vídeo com playlist (mpv/ffplay)"
+  "description": "Reprodutor de áudio e vídeo com playlist (mpv/ffplay)",
+  "version": "2.1.1"
 }

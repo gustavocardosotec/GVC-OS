@@ -6,22 +6,27 @@ import os
 import re
 import shutil
 import subprocess
-import time
 import urllib.request
 from pathlib import Path
-import sys
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from gvc_version import get_version, user_agent
 
 
 PUBLIC_KEY_B64 = ""  # Claude conecta aqui a chave pública oficial da publicação.
+VERSION_FILES = (Path("/opt/gvc/version.json"), Path(__file__).resolve().parent.parent / "version.json")
 CONFIG_FILE = Path.home() / ".local/share/gvc-os/gvc-app-store/config.json"
 MAX_MANIFEST_SIZE = 1024 * 1024
 MAX_UPDATE_SIZE = 4 * 1024 * 1024 * 1024
 
 
 def installed_version():
-    return get_version()
+    for path in VERSION_FILES:
+        try:
+            version = str(json.loads(path.read_text(encoding="utf-8")).get("version", ""))
+            if version:
+                return version
+        except (OSError, ValueError, TypeError):
+            continue
+    return "desconhecida"
+
 
 def version_key(value):
     parts = re.findall(r"\d+", str(value))
@@ -69,7 +74,7 @@ def verify_manifest(manifest):
 
 def fetch_manifest(url):
     require_https(url)
-    request = urllib.request.Request(url, headers={"User-Agent": user_agent("GVC-OS-Updater"), "Accept": "application/json"})
+    request = urllib.request.Request(url, headers={"User-Agent": "GVC-OS-Updater/2.1.1", "Accept": "application/json"})
     with urllib.request.urlopen(request, timeout=12) as response:
         require_https(response.geturl())
         raw = response.read(MAX_MANIFEST_SIZE + 1)
@@ -89,7 +94,7 @@ def download_artifact(manifest, progress=None):
     downloads.mkdir(parents=True, exist_ok=True)
     target = downloads / f"GVC-OS-update-{version}.deb"
     temporary = target.with_suffix(target.suffix + ".part")
-    request = urllib.request.Request(artifact["url"], headers={"User-Agent": user_agent("GVC-OS-Updater")})
+    request = urllib.request.Request(artifact["url"], headers={"User-Agent": "GVC-OS-Updater/2.1.1"})
     digest = hashlib.sha256()
     total = 0
     try:
@@ -131,42 +136,3 @@ def notify(title, message):
     if shutil.which("notify-send"):
         subprocess.Popen(["notify-send", title, message], stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, start_new_session=True)
-
-
-def load_update_config():
-    try:
-        data=json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-        return data if isinstance(data,dict) else {}
-    except (OSError,ValueError):
-        return {}
-
-
-def save_update_config(data):
-    CONFIG_FILE.parent.mkdir(parents=True,exist_ok=True)
-    temporary=CONFIG_FILE.with_suffix(".tmp")
-    temporary.write_text(json.dumps(data,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
-    os.replace(temporary,CONFIG_FILE)
-
-
-def update_monitor():
-    """Monitor silencioso iniciado no autostart; avisa apenas quando há versão assinada nova."""
-    while True:
-        config=load_update_config()
-        url=config.get("update_url","")
-        try:
-            interval=int(config.get("check_interval_hours",12))
-        except (TypeError,ValueError):
-            interval=12
-        interval=max(1,min(168,interval))
-        if url:
-            try:
-                manifest=fetch_manifest(url)
-                latest=str(manifest.get("version",""))
-                current=installed_version()
-                if version_key(latest)>version_key(current) and config.get("last_notified_version")!=latest:
-                    notify("Atualização do GVC OS disponível",f"A versão {latest} está disponível. Abra a GVC App Store para revisar a atualização.")
-                    config["last_notified_version"]=latest
-                    save_update_config(config)
-            except Exception as exc:
-                print(f"gvc-updater: verificação não concluída: {exc}",file=__import__("sys").stderr,flush=True)
-        time.sleep(interval*3600)

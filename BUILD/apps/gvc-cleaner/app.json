@@ -4,5 +4,6 @@
   "icon": "icon.png",
   "exec": "python3 main.py",
   "category": "Sistema",
-  "description": "Limpeza de cache, temporários e lixeira com análise de disco"
+  "description": "Limpeza de cache, temporários e lixeira com análise de disco",
+  "version": "2.1.1"
 }

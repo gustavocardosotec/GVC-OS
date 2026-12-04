@@ -4,5 +4,6 @@
   "icon": "icon.png",
   "exec": "python3 main.py",
   "category": "Produtividade",
-  "description": "Agenda de contatos com importação/exportação vcf/json"
+  "description": "Agenda de contatos com importação/exportação vcf/json",
+  "version": "2.1.1"
 }

@@ -29,22 +29,29 @@ REDUCE_TRANSPARENCY_FILE = CONFIG_DIR / "reduce-transparency"
 LOCK_READY_FILE = CONFIG_DIR / "lock-ready"
 AUTO_LOCK_FILE = CONFIG_DIR / "auto-lock-minutes"
 APP_ID = "gvc-settings"
-# A versão exibida vem sempre de apps/version.json via gvc_version.py.
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gvc_version import get_version
+VERSION_FILES = (Path("/opt/gvc/version.json"), Path(__file__).resolve().parent.parent / "version.json")
 
 
 DESKTOP_CONF = Path.home() / ".config" / "gvc-os" / "desktop.json"
 
 
 def desktop_setting(key):
-    defaults = {"show_home": False, "show_icons": True}
+    defaults = {"show_trash": True, "show_home": False, "show_icons": True}
     try:
         return bool(json.loads(DESKTOP_CONF.read_text(encoding="utf-8")).get(key, defaults[key]))
     except (OSError, ValueError):
         return defaults[key]
 
 
+def product_version():
+    for source in VERSION_FILES:
+        try:
+            version = str(json.loads(source.read_text(encoding="utf-8")).get("version", ""))
+            if version:
+                return version
+        except (OSError, ValueError, TypeError):
+            continue
+    return "2.1.1"
 
 PAGES = (
     ("home", "Início", "gvc-menu", "resumo página inicial recomendações"),
@@ -58,7 +65,6 @@ PAGES = (
     ("time", "Hora e idioma", "gvc-relogio", "data hora fuso idioma"),
     ("accessibility", "Acessibilidade", "gvc-magnifier", "acessibilidade lupa magnifier"),
     ("security", "Privacidade e segurança", "gvc-security", "segurança firewall ufw"),
-    ("power", "Energia e bateria", "battery", "energia bateria carregador suspensão economia"),
     ("updates", "Atualizações", "gvc-app-store", "atualização loja aplicativos"),
 )
 
@@ -282,18 +288,12 @@ def current_volume():
 UFW_BIN = next((p for p in ("/usr/sbin/ufw", "/sbin/ufw") if os.path.exists(p)), shutil.which("ufw") or "")
 
 
-FIREWALL_REASON = ""
 def current_firewall():
-    global FIREWALL_REASON
     if not UFW_BIN:
-        FIREWALL_REASON = "O pacote UFW não está instalado."
         return None
     result = run_cmd(["sudo", "-n", UFW_BIN, "status"], 4)
     if getattr(result, "returncode", 0) != 0:
-        detail = (getattr(result, "stderr", "") or getattr(result, "stdout", "")).strip()
-        FIREWALL_REASON = "Sem permissão para consultar o UFW." + (" " + detail if detail else "")
         return None
-    FIREWALL_REASON = ""
     return bool(re.search(r"^Status:\s+active\s*$", result.stdout, re.IGNORECASE | re.MULTILINE))
 
 
@@ -345,7 +345,7 @@ class SettingsWindow:
         nav_scroll.add(self.nav)
         sidebar.pack_start(nav_scroll, True, True, 0)
 
-        version = Gtk.Label(label=f"GVC OS {get_version()}", xalign=0)
+        version = Gtk.Label(label=f"GVC OS {product_version()}", xalign=0)
         version.get_style_context().add_class("settings-version")
         sidebar.pack_end(version, False, False, 4)
 
@@ -387,7 +387,6 @@ class SettingsWindow:
             "time": self.page_time,
             "accessibility": self.page_accessibility,
             "security": self.page_security,
-            "power": self.page_power,
             "updates": self.page_updates,
         }
         for page_id, label, icon, keywords in PAGES:
@@ -548,7 +547,7 @@ class SettingsWindow:
         )
         hero = self.card(
             "Tudo em ordem no GVC OS",
-            f"{self.os_name()} {get_version()} · baseado em {self.base_name()} · {platform.machine()}",
+            f"{self.os_name()} {product_version()} · baseado em {self.base_name()} · {platform.machine()}",
         )
         host = output(["hostnamectl", "--static"], output(["hostname"], "Computador", 2), 2)
         hero.pack_start(
@@ -670,48 +669,23 @@ class SettingsWindow:
         storage.pack_start(self.row("Memória", memory), False, False, 0)
         content.pack_start(storage, False, False, 0)
 
-        hardware = self.card("Componentes do computador", "Resumo do hardware detectado, sem despejo técnico.")
-        hw_grid = Gtk.Grid(column_spacing=12, row_spacing=10)
-        hardware.pack_start(hw_grid, False, False, 4)
-        self.hardware_labels = {}
-        for idx, (key, title, icon) in enumerate((("cpu", "Processador", "processor"), ("ram", "Memória RAM", "computer"),
-                                                  ("gpu", "Placa de vídeo", "video-display"), ("disk", "Armazenamento", "drive-harddisk"),
-                                                  ("board", "Placa-mãe", "computer"))):
-            tile = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
-            tile.set_border_width(12)
-            tile.get_style_context().add_class("settings-card")
-            image = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.DIALOG)
-            image.set_pixel_size(30)
-            tile.pack_start(image, False, False, 0)
-            labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
-            title_label = Gtk.Label(label=title, xalign=0)
-            title_label.get_style_context().add_class("settings-row-title")
-            value_label = Gtk.Label(label="Detectando…", xalign=0)
-            value_label.set_line_wrap(True)
-            labels.pack_start(title_label, False, False, 0)
-            labels.pack_start(value_label, False, False, 0)
-            tile.pack_start(labels, True, True, 0)
-            hw_grid.attach(tile, idx % 2, idx // 2, 1, 1)
-            self.hardware_labels[key] = value_label
-        expander = Gtk.Expander(label="Ver detalhes técnicos")
+        hardware = self.card(
+            "Componentes do computador",
+            "Relatório detectado nesta máquina: processador, placa-mãe, vídeo, discos, rede e USB.",
+        )
         details = Gtk.TextView()
-        details.set_editable(False); details.set_cursor_visible(False)
-        details.set_wrap_mode(Gtk.WrapMode.WORD_CHAR); details.set_monospace(True)
-        details.set_size_request(-1, 240)
-        details_scroll = Gtk.ScrolledWindow(); details_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        details_scroll.set_size_request(-1, 240); details_scroll.add(details)
-        expander.add(details_scroll); hardware.pack_start(expander, False, False, 4)
+        details.set_editable(False)
+        details.set_cursor_visible(False)
+        details.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        details.set_monospace(True)
+        details.set_size_request(-1, 300)
+        details.get_buffer().set_text(self.hardware_details())
+        details_scroll = Gtk.ScrolledWindow()
+        details_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        details_scroll.set_size_request(-1, 300)
+        details_scroll.add(details)
+        hardware.pack_start(details_scroll, False, False, 4)
         content.pack_start(hardware, False, False, 0)
-        def load_hw():
-            summary = self.hardware_summary()
-            raw = self.hardware_details()
-            def apply():
-                for key, value in summary.items():
-                    self.hardware_labels[key].set_text(value)
-                details.get_buffer().set_text(raw)
-                return False
-            GLib.idle_add(apply)
-        threading.Thread(target=load_hw, daemon=True).start()
 
         power = self.card("Energia e sessão", "Desligue ou reinicie o dispositivo com segurança.")
         power.pack_start(
@@ -722,78 +696,7 @@ class SettingsWindow:
         content.pack_start(power, False, False, 0)
         return scroll
 
-    @staticmethod
-    def hardware_summary():
-        result = {"cpu":"Informação indisponível", "ram":"Informação indisponível", "gpu":"Não detectada", "disk":"Informação indisponível", "board":"Não identificada"}
-        try:
-            cpu = run_cmd(["lscpu"], 5).stdout
-            vals = {}
-            for line in cpu.splitlines():
-                if ":" in line:
-                    k,v=line.split(":",1); vals[k.strip()]=v.strip()
-            model = vals.get("Model name", vals.get("Nome do modelo", "Processador detectado"))
-            logical = vals.get("CPU(s)", "?")
-            try: cores = int(vals.get("Core(s) per socket", "0")) * int(vals.get("Socket(s)", "1"))
-            except ValueError: cores = 0
-            mhz = vals.get("CPU max MHz", "")
-            freq = (f" · até {float(mhz)/1000:.2f} GHz" if mhz.replace('.','',1).isdigit() else "")
-            cache_total = 0.0
-            for key in ("L1d cache", "L1i cache", "L2 cache", "L3 cache"):
-                raw = vals.get(key, "")
-                match = re.match(r"([0-9.]+)\s*(B|KiB|MiB|GiB)", raw, re.I)
-                if match:
-                    amount=float(match.group(1)); unit=match.group(2).lower()
-                    cache_total += amount * {"b":1,"kib":1024,"mib":1024**2,"gib":1024**3}[unit]
-            cache_text = (f" · cache {cache_total/1024/1024:.1f} MB" if cache_total else "")
-            core_text = f"{cores} núcleos" if cores else f"{logical} lógicos"
-            result["cpu"] = f"{model} · {core_text} · {logical} threads{freq}{cache_text}"
-        except Exception: pass
-        try:
-            ram = SettingsWindow.memory_summary()
-            dmi = run_cmd(["sudo", "-n", "/usr/sbin/dmidecode", "-t", "memory"], 8)
-            if dmi.returncode == 0:
-                types = sorted(set(re.findall(r"^\s*Type:\s+([^\r\n]+)", dmi.stdout, re.M)))
-                speeds = sorted(set(re.findall(r"^\s*Configured Memory Speed:\s+([^\r\n]+)", dmi.stdout, re.M)))
-                if not speeds: speeds = sorted(set(re.findall(r"^\s*Speed:\s+([^\r\n]+)", dmi.stdout, re.M)))
-                if types and types != ["Unknown"]: ram += " · " + "/".join(types[:2])
-                if speeds: ram += " · " + "/".join(speeds[:2])
-                else: ram += " · velocidade indisponível"
-            else: ram += " · tipo/velocidade indisponíveis"
-            result["ram"] = ram
-        except Exception: pass
-        try:
-            import shlex
-            gpu_out = run_cmd(["lspci", "-mm"], 5).stdout
-            gpu_names=[]
-            for line in gpu_out.splitlines():
-                fields=shlex.split(line)
-                if len(fields)>=4 and any(k in fields[1].lower() for k in ("vga","3d","display")):
-                    gpu_names.append(" ".join(fields[2:4]))
-            if gpu_names: result["gpu"] = " · ".join(gpu_names[:2])
-            if shutil.which("nvidia-smi"):
-                mem=run_cmd(["nvidia-smi","--query-gpu=memory.total","--format=csv,noheader"],4).stdout.strip()
-                if mem: result["gpu"] += " · VRAM " + mem.splitlines()[0]
-        except Exception: pass
-        try:
-            disk = run_cmd(["lsblk","-dn","-o","MODEL,SIZE,TYPE,ROTA"],5).stdout
-            rows=[]
-            for line in disk.splitlines():
-                parts=line.split()
-                if len(parts)>=4 and parts[-2]=="disk":
-                    media="HD" if parts[-1]=="1" else "SSD"
-                    rows.append(f"{' '.join(parts[:-2])} · {media}")
-            if rows: result["disk"] = " · ".join(rows[:3])
-        except Exception: pass
-        try:
-            vendor = Path("/sys/class/dmi/id/sys_vendor").read_text(encoding="utf-8").strip()
-            product = Path("/sys/class/dmi/id/product_name").read_text(encoding="utf-8").strip()
-            if not product: product = Path("/sys/class/dmi/id/board_name").read_text(encoding="utf-8").strip()
-            if product: result["board"] = f"{vendor} {product}".strip()
-        except OSError: pass
-        return result
-
-    @staticmethod
-    def memory_summary():
+    def memory_summary(self):
         try:
             values = {}
             for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
@@ -811,7 +714,6 @@ class SettingsWindow:
         sections = []
         for title, command in (
             ("Processador", ["lscpu"]),
-            ("Memória física (DMI)", ["sudo", "-n", "/usr/sbin/dmidecode", "-t", "memory"]),
             ("Placa-mãe, BIOS e fabricante", ["sh", "-c", "for f in sys_vendor product_name board_name bios_vendor bios_version; do p=/sys/class/dmi/id/$f; [ ! -r $p ] || printf '%s: %s\\n' \"$f\" \"$(cat \"$p\")\"; done"]),
             ("Vídeo, chipset, som e controladores PCI", ["lspci", "-nnk"]),
             ("Discos e partições", ["lsblk", "-o", "NAME,MODEL,SIZE,TYPE,FSTYPE,MOUNTPOINTS"]),
@@ -823,27 +725,6 @@ class SettingsWindow:
             if result.returncode == 0 and result.stdout.strip():
                 sections.append(f"{title}\n{result.stdout.strip()}")
         return "\n\n".join(sections) if sections else "Os detalhes do hardware não estão disponíveis nesta sessão."
-
-    def apply_display_preset(self, command):
-        result = run_cmd(command, 20)
-        if result.returncode != 0:
-            self.message("Não foi possível alterar o modo de exibição", result.stderr.strip() or result.stdout.strip(), True)
-            return
-        self.message("Modo de exibição atualizado", result.stderr.strip() or result.stdout.strip() or "A configuração foi aplicada.")
-        if hasattr(self, "display_mode_label"): self.display_mode_label.set_text(self.display_mode_summary())
-        self.dp_refresh()
-
-    def display_mode_summary(self):
-        try:
-            data=json.loads((Path.home()/".config/gvc-os/displays.json").read_text(encoding="utf-8"))
-            mode=data.get("mode", "extend")
-            outputs=data.get("outputs", {})
-            count=sum(1 for value in outputs.values() if value.get("enabled"))
-            if mode=="mirror": return f"Duplicado: {count} telas"
-            if mode=="only": return f"Somente uma tela · {data.get('primary','')}"
-            return f"Estendido: {count} telas"
-        except Exception:
-            return "Modo atual: configuração do compositor"
 
     def read_displays(self):
         if not shutil.which("wlr-randr"):
@@ -1144,20 +1025,6 @@ class SettingsWindow:
         self.dp_drag = None
         self.dp_view = (1.0, 0.0, 0.0, 0.0, 0.0)
         self.dp_read()
-        connected = [o for o in self.read_displays()]
-        if len(connected) >= 2:
-            mode_card = self.card("Modo de exibição", "Estenda a área de trabalho, duplique a imagem ou use apenas uma tela.")
-            modes = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-            for label, command in (("Estender", ["gvc-display", "mode", "extend"]),
-                                   ("Duplicar", ["gvc-display", "mode", "mirror"]),
-                                   ("Somente tela 1", ["gvc-display", "mode", "only", connected[0]["name"]]),
-                                   ("Somente tela 2", ["gvc-display", "mode", "only", connected[1]["name"]])):
-                modes.pack_start(self.button(label, lambda *_a, c=command: self.apply_display_preset(c)), False, False, 0)
-            mode_card.pack_start(modes, False, False, 0)
-            self.display_mode_label = Gtk.Label(label=self.display_mode_summary(), xalign=0)
-            self.display_mode_label.get_style_context().add_class("muted")
-            mode_card.pack_start(self.display_mode_label, False, False, 4)
-            content.pack_start(mode_card, False, False, 0)
 
         layout_card = self.card(
             "Organizar telas",
@@ -2188,33 +2055,8 @@ class SettingsWindow:
     def firewall_summary(self):
         status = current_firewall()
         if status is None:
-            return FIREWALL_REASON or "Não foi possível consultar o firewall"
+            return "Ferramenta de firewall indisponível"
         return "Firewall ativo" if status else "Firewall desativado"
-
-    def page_power(self):
-        scroll, content = self.page("power", "Energia e bateria", "Estado da bateria e controles de energia do dispositivo.")
-        card = self.card("Bateria")
-        supplies = Path("/sys/class/power_supply")
-        found = False
-        try:
-            for item in supplies.iterdir():
-                if (item / "type").read_text(encoding="utf-8").strip() != "Battery":
-                    continue
-                found = True
-                try: pct = int((item / "capacity").read_text().strip())
-                except (OSError, ValueError): pct = None
-                try: state = (item / "status").read_text(encoding="utf-8").strip()
-                except OSError: state = "Estado indisponível"
-                card.pack_start(self.row(item.name, (f"{pct}% · {state}" if pct is not None else state)), False, False, 0)
-        except OSError:
-            pass
-        if not found:
-            card.pack_start(self.row("Estado", "Nenhuma bateria detectada neste computador."), False, False, 0)
-        content.pack_start(card, False, False, 0)
-        actions = self.card("Energia e sessão", "Use os controles do sistema para encerrar ou suspender a sessão.")
-        actions.pack_start(self.row("Controles", "Desligar, reiniciar ou suspender.", self.button("Abrir controles", lambda *_: self.launch_command("gvc-power"))), False, False, 0)
-        content.pack_start(actions, False, False, 0)
-        return scroll
 
     def page_security(self):
         scroll, content = self.page(
@@ -2223,7 +2065,7 @@ class SettingsWindow:
         card = self.card("Firewall", "O firewall controla conexões de entrada não autorizadas.")
         status = current_firewall()
         if status is None:
-            detail = FIREWALL_REASON or "Não foi possível consultar o firewall."
+            detail = "A ferramenta UFW não foi encontrada."
             self.firewall_switch = Gtk.Switch()
             self.firewall_switch.set_sensitive(False)
         else:
@@ -2340,7 +2182,7 @@ class SettingsWindow:
         content.pack_start(card, False, False, 0)
         system = self.card("GVC OS", "A versão do produto é mantida em um único arquivo do sistema.")
         system.pack_start(
-            self.row("Versão instalada", f"GVC OS {get_version()}"),
+            self.row("Versão instalada", f"GVC OS {product_version()}"),
             False, False, 0
         )
         content.pack_start(system, False, False, 0)

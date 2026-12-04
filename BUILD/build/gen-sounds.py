@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""gen-sounds.py - sintetiza os sons do GVC OS (sem amostras de terceiros: tudo gerado por código).
+"""gen-sounds.py - sintetiza os sons do GVC OS 2.0 (sem amostras de terceiros: tudo gerado por código).
 
 Uso: python3 build/gen-sounds.py [pasta_de_saida]
 Saída padrão: assets/sounds/gvc/stereo/*.ogg  (Vorbis, 44.1 kHz, estéreo)

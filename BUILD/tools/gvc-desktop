@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""gvc-desktop - área de trabalho do GVC OS.
+"""gvc-desktop - área de trabalho do GVC OS (2.1.1).
 
 Substitui o PCManFM --desktop, que é um cliente X11 e não funciona como desktop no labwc/Wayland.
 Aqui a área de trabalho é uma superfície layer-shell (camada BOTTOM, acima do papel de parede e
@@ -10,14 +10,15 @@ abaixo das janelas) desenhada pelo próprio GVC OS:
     arrastar ícones move (ou solta na Lixeira / em uma pasta); duplo clique abre
   * botão direito: menu do desktop (Exibir, Classificar, Novo, Colar...) ou do item (Abrir, Recortar,
     Copiar, Renomear, Excluir, Propriedades)
-  * Lixeira fixa na dock (estilo macOS); não é exibida como ícone na área de trabalho.
+  * Lixeira fixa, como no Windows: não pode ser excluída, renomeada nem movida para a Lixeira;
+    só pode ser ocultada (e mostrada de novo pelo menu Exibir ou pelo GVC Settings)
   * teclado: Delete, Shift+Delete, F2, F5, Enter, Ctrl+A/C/X/V, setas, Esc, Ctrl+Shift+N
 
 Uso:
   gvc-desktop [start]            inicia a área de trabalho
   gvc-desktop stop               encerra
-  gvc-desktop trash status
-  gvc-desktop get CHAVE | set CHAVE VALOR   (show_icons, show_home, show_hidden,
+  gvc-desktop trash show|hide|toggle|status
+  gvc-desktop get CHAVE | set CHAVE VALOR   (show_icons, show_trash, show_home, show_hidden,
                                              icon_size=small|medium|large, auto_arrange, sort)
   gvc-desktop preferences        abre Personalização no GVC Settings
 Config: ~/.config/gvc-os/desktop.json
@@ -25,17 +26,9 @@ Config: ~/.config/gvc-os/desktop.json
 import ctypes.util
 import json
 import os
-import signal
 import sys
-from pathlib import Path
 
-APP_VERSION_DIR = Path("/opt/gvc/apps")
-if not (APP_VERSION_DIR / "gvc_version.py").is_file():
-    APP_VERSION_DIR = Path(__file__).resolve().parent.parent / "apps"
-sys.path.insert(0, str(APP_VERSION_DIR))
-from gvc_version import get_version
-
-VERSION = get_version()
+VERSION = "2.1.1"
 HOME = os.path.expanduser("~")
 CONF_DIR = os.path.join(HOME, ".config", "gvc-os")
 CONF = os.environ.get("GVC_DESKTOP_CONFIG") or os.path.join(CONF_DIR, "desktop.json")
@@ -44,6 +37,7 @@ LOCK = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or os.path.join(HOME, ".ca
 
 DEFAULTS = {
     "show_icons": True,
+    "show_trash": False,  # a lixeira fica na dock (estilo macOS)
     "show_home": False,
     "show_hidden": False,
     "icon_size": "medium",
@@ -51,7 +45,7 @@ DEFAULTS = {
     "auto_arrange": False,
     "positions": {},
 }
-BOOL_KEYS = ("show_icons", "show_home", "show_hidden", "auto_arrange")
+BOOL_KEYS = ("show_icons", "show_trash", "show_home", "show_hidden", "auto_arrange")
 
 
 # --------------------------------------------------------------------------- configuração
@@ -72,10 +66,8 @@ def load_cfg():
         cfg["sort"] = "name"
     pos = {}
     for name, cell in (cfg.get("positions") or {}).items():
-        if isinstance(cell, dict) and isinstance(cell.get("x"), int) and isinstance(cell.get("y"), int):
-            pos[str(name)] = {"x": max(0, cell["x"]), "y": max(0, cell["y"]), "mon": str(cell.get("mon") or "")}
-        elif isinstance(cell, list) and len(cell) in (2, 3) and all(isinstance(v, int) for v in cell[:2]):
-            pos[str(name)] = [max(0, cell[0]), max(0, cell[1])] + ([str(cell[2])] if len(cell) == 3 else [])
+        if isinstance(cell, list) and len(cell) == 2 and all(isinstance(v, int) for v in cell):
+            pos[str(name)] = [max(0, cell[0]), max(0, cell[1])]
     cfg["positions"] = pos
     return cfg
 
@@ -144,10 +136,14 @@ def cli(argv):
         action = argv[1] if len(argv) > 1 else "status"
         cfg = load_cfg()
         if action == "status":
-            print("A Lixeira fica somente na dock.")
+            print("visível" if cfg["show_trash"] else "oculta")
             return 0
-        print("A Lixeira não pode ser exibida na área de trabalho; use a dock.", file=sys.stderr)
-        return 2
+        if action not in ("show", "hide", "toggle"):
+            print("Uso: gvc-desktop trash show|hide|toggle|status", file=sys.stderr)
+            return 2
+        cfg["show_trash"] = (not cfg["show_trash"]) if action == "toggle" else action == "show"
+        save_cfg(cfg)
+        return 0
     if cmd == "get" and len(argv) == 2:
         print(json.dumps(load_cfg().get(argv[1]), ensure_ascii=False))
         return 0
@@ -389,9 +385,7 @@ def run():
             self.ctype = ""
             self.size = 0
             self.mtime = 0
-            self.cell = None
-            self.saved_cell = None
-            self.mon = ""
+            self.cell = (0, 0)
             self.gicon = None
 
     # ----------------------------------------------------------------- aplicação
@@ -419,12 +413,6 @@ def run():
             self.trash_full = trash_nonempty()
             self.layered = False
             self.primary_mon = None
-            self.primary_output = ""
-            self.monitor_names = {}
-            self.views = {}
-            self.primary_view = None
-            self.current_monitor = ""
-            self.last_layout_log = None
             self.reload_id = 0
             self.cfg_reload_id = 0
             self.clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
@@ -432,8 +420,6 @@ def run():
             self.build_window()
             self.build_monitors()
             self.reload_items()
-            try: signal.signal(signal.SIGUSR1, lambda *_: GLib.idle_add(self.sync_secondaries))
-            except (ValueError, OSError): pass
 
         # ---------------------------------------------------------- janela
         def build_window(self):
@@ -466,13 +452,6 @@ def run():
                     gdisplay = Gdk.Display.get_default()
                     info = json.loads(subprocess.run(["gvc-display", "list"], capture_output=True, text=True, timeout=6).stdout)
                     main_out = next((o for o in info.get("outputs", []) if o["name"] == info.get("primary") and o["enabled"]), None)
-                    self.primary_output = main_out["name"] if main_out else (info.get("primary") or "")
-                    for output in info.get("outputs", []):
-                        if not output.get("enabled", True): continue
-                        for oi in range(gdisplay.get_n_monitors()):
-                            og = gdisplay.get_monitor(oi).get_geometry()
-                            if og.x == output.get("x") and og.y == output.get("y"):
-                                self.monitor_names[(og.x, og.y)] = output["name"]
                     if main_out is not None:
                         for idx in range(gdisplay.get_n_monitors()):
                             geo = gdisplay.get_monitor(idx).get_geometry()
@@ -509,26 +488,22 @@ def run():
 
             area = Gtk.DrawingArea()
             self.area = area
-            self.primary_output = self.primary_output or "PRIMARY"
-            self.current_monitor = self.primary_output
-            self.primary_view = {"window": win, "area": area, "monitor": self.primary_mon, "output": self.primary_output}
-            self.views = {self.primary_output: self.primary_view}
             area.set_can_focus(True)
             area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK |
                             Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK |
                             Gdk.EventMask.KEY_PRESS_MASK)
-            area.connect("draw", self.bind_view(self.primary_view, self.on_draw))
-            area.connect("size-allocate", self.bind_view(self.primary_view, self.on_size))
-            area.connect("button-press-event", self.bind_view(self.primary_view, self.on_press))
-            area.connect("button-release-event", self.bind_view(self.primary_view, self.on_release))
-            area.connect("motion-notify-event", self.bind_view(self.primary_view, self.on_motion))
-            area.connect("leave-notify-event", self.bind_view(self.primary_view, self.on_leave))
-            win.connect("key-press-event", self.bind_view(self.primary_view, self.on_key))
+            area.connect("draw", self.on_draw)
+            area.connect("size-allocate", self.on_size)
+            area.connect("button-press-event", self.on_press)
+            area.connect("button-release-event", self.on_release)
+            area.connect("motion-notify-event", self.on_motion)
+            area.connect("leave-notify-event", self.on_leave)
+            win.connect("key-press-event", self.on_key)
             win.add(area)
             # arquivos soltos por outros aplicativos (GVC Explorer, navegador...)
             area.drag_dest_set(Gtk.DestDefaults.ALL, [Gtk.TargetEntry.new("text/uri-list", 0, 0)],
                                Gdk.DragAction.COPY | Gdk.DragAction.MOVE)
-            area.connect("drag-data-received", self.bind_view(self.primary_view, self.on_drop_external))
+            area.connect("drag-data-received", self.on_drop_external)
             win.connect("destroy", lambda *_a: Gtk.main_quit())
             win.show_all()
             self.secondary = []
@@ -541,101 +516,53 @@ def run():
                 except Exception:
                     pass
 
-        def activate_view(self, view):
-            self.active_view = view
-            self.area = view["area"]
-            self.win = view["window"]
-            self.current_monitor = view["output"]
-            alloc = self.area.get_allocation()
-            if alloc.width >= 50 and alloc.height >= 50:
-                _icon, self.cw, self.ch = self.metrics()
-                self.cols = max(1, (alloc.width - 2 * PAD) // self.cw)
-                self.rows = max(1, (alloc.height - 2 * PAD) // self.ch)
-
-        def view_items(self):
-            # Se uma saída salva estiver desconectada, seus itens aparecem temporariamente no monitor principal.
-            connected = set(self.views)
-            return [it for it in self.items if it.mon == self.current_monitor or
-                    (it.mon not in connected and self.current_monitor == self.primary_output)]
-
-        def bind_view(self, view, method):
-            def callback(widget, *args):
-                self.activate_view(view)
-                return method(widget, *args)
-            return callback
-
         def sync_secondaries(self):
-            """Cria uma vista interativa por saída; o modelo e as seleções continuam compartilhados."""
-            gd = Gdk.Display.get_default()
-            info = {}
-            try:
-                info = json.loads(subprocess.run(["gvc-display", "list"], capture_output=True, text=True, timeout=6).stdout)
-                primary = next((o for o in info.get("outputs", []) if o.get("name") == info.get("primary") and o.get("enabled", True)), None)
-                if primary:
-                    self.primary_output = primary["name"]
-                    for i in range(gd.get_n_monitors()):
-                        mon = gd.get_monitor(i); geo = mon.get_geometry()
-                        if geo.x == primary.get("x") and geo.y == primary.get("y"):
-                            self.primary_mon = mon
-                            if self.primary_view is not None:
-                                self.primary_view["monitor"] = mon; self.primary_view["output"] = self.primary_output
-                                GtkLayerShell.set_monitor(self.primary_view["window"], mon)
-                            break
-            except Exception: pass
-            if self.primary_view is not None:
-                self.activate_view(self.primary_view)
+            """Os demais monitores continuam sendo a mesma área de trabalho: clique esquerdo limpa a seleção,
+            botão direito abre o mesmo menu do monitor principal (os ícones ficam na tela principal)."""
             for w in self.secondary:
-                try: w.destroy()
-                except Exception: pass
+                w.destroy()
             self.secondary = []
-            self.views = {self.primary_output: self.primary_view}
-            self.monitor_names = {}
-            try:
-                for out in info.get("outputs", []):
-                    if out.get("enabled", True): self.monitor_names[(out.get("x",0),out.get("y",0))] = out["name"]
-            except Exception: pass
+            gd = Gdk.Display.get_default()
             for idx in range(gd.get_n_monitors()):
                 mon = gd.get_monitor(idx)
-                if mon is None: continue
-                geo = mon.get_geometry()
-                if self.primary_mon is not None and geo.x == self.primary_mon.get_geometry().x and geo.y == self.primary_mon.get_geometry().y:
+                if mon is None or (self.primary_mon is not None and mon.get_geometry().x == self.primary_mon.get_geometry().x
+                                   and mon.get_geometry().y == self.primary_mon.get_geometry().y):
                     continue
-                output = self.monitor_names.get((geo.x, geo.y), f"MONITOR-{idx+1}")
                 w = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
-                w.set_title("GVC Desktop"); w.set_name("gvc-desktop"); w.set_decorated(False); w.set_app_paintable(True)
+                w.set_title("GVC Desktop")
+                w.set_name("gvc-desktop")
+                w.set_decorated(False)
+                w.set_app_paintable(True)
                 vis = w.get_screen().get_rgba_visual()
-                if vis: w.set_visual(vis)
-                GtkLayerShell.init_for_window(w); GtkLayerShell.set_monitor(w, mon)
-                GtkLayerShell.set_namespace(w, "gvc-desktop"); GtkLayerShell.set_layer(w, GtkLayerShell.Layer.BOTTOM)
-                for edge in (GtkLayerShell.Edge.LEFT, GtkLayerShell.Edge.RIGHT, GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.BOTTOM): GtkLayerShell.set_anchor(w, edge, True)
-                GtkLayerShell.set_exclusive_zone(w, 0); GtkLayerShell.set_keyboard_mode(w, GtkLayerShell.KeyboardMode.ON_DEMAND)
-                area = Gtk.DrawingArea(); area.set_can_focus(True)
-                area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.POINTER_MOTION_MASK |
-                                Gdk.EventMask.LEAVE_NOTIFY_MASK | Gdk.EventMask.KEY_PRESS_MASK)
-                view = {"window":w,"area":area,"monitor":mon,"output":output}
-                area.connect("draw", self.bind_view(view, self.on_draw))
-                area.connect("size-allocate", self.bind_view(view, self.on_size))
-                area.connect("button-press-event", self.bind_view(view, self.on_press))
-                area.connect("button-release-event", self.bind_view(view, self.on_release))
-                area.connect("motion-notify-event", self.bind_view(view, self.on_motion))
-                area.connect("leave-notify-event", self.bind_view(view, self.on_leave))
-                area.connect("drag-data-received", self.bind_view(view, self.on_drop_external))
-                area.drag_dest_set(Gtk.DestDefaults.ALL, [Gtk.TargetEntry.new("text/uri-list", 0, 0)], Gdk.DragAction.COPY | Gdk.DragAction.MOVE)
-                w.connect("key-press-event", self.bind_view(view, self.on_key))
-                w.add(area); w.show_all(); self.secondary.append(w); self.views[output] = view
-            self.reload_items()
+                if vis:
+                    w.set_visual(vis)
+                GtkLayerShell.init_for_window(w)
+                GtkLayerShell.set_monitor(w, mon)
+                GtkLayerShell.set_namespace(w, "gvc-desktop")
+                GtkLayerShell.set_layer(w, GtkLayerShell.Layer.BOTTOM)
+                for edge in (GtkLayerShell.Edge.LEFT, GtkLayerShell.Edge.RIGHT, GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.BOTTOM):
+                    GtkLayerShell.set_anchor(w, edge, True)
+                GtkLayerShell.set_exclusive_zone(w, 0)
+                GtkLayerShell.set_keyboard_mode(w, GtkLayerShell.KeyboardMode.NONE)
+                ea = Gtk.EventBox()
+                ea.set_visible_window(False)
+                ea.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+                ea.connect("button-press-event", self.on_secondary_press)
+                w.add(ea)
+                w.show_all()
+                self.secondary.append(w)
             return False
 
-        def layout_all_views(self):
-            old = getattr(self, "active_view", None)
-            for view in list(self.views.values()):
-                self.activate_view(view)
-                self.layout()
+        def on_secondary_press(self, _w, ev):
+            if ev.button == 3:
+                self.sel = set()
                 self.area.queue_draw()
-            if old is not None and self.views.get(old.get("output")) is old:
-                self.activate_view(old)
-            else:
-                self.activate_view(self.views.get(self.primary_output, next(iter(self.views.values()))))
+                self.show_menu(self.desktop_menu(), ev)
+                return True
+            if ev.button == 1:
+                self.sel = set()
+                self.area.queue_draw()
+            return True
 
         def build_monitors(self):
             self.monitors = []
@@ -688,6 +615,8 @@ def run():
             old_sel = {i.key for i in self.sel}
             items = []
             if self.cfg["show_icons"]:
+                if self.cfg["show_trash"]:
+                    items.append(Item("trash", "@trash", "Lixeira"))
                 if self.cfg["show_home"]:
                     home = Item("home", "@home", "Pasta pessoal", HOME)
                     home.is_dir = True
@@ -730,21 +659,6 @@ def run():
                     files.append(it)
                 files.sort(key=self.sort_key)
                 items.extend(files)
-            for it in items:
-                pending = self.pending_cells.pop(it.key, None)
-                saved = self.cfg.get("positions", {}).get(it.key)
-                if isinstance(saved, dict):
-                    it.cell = (saved.get("x", PAD), saved.get("y", PAD))
-                    it.saved_cell = it.cell
-                    it.mon = saved.get("mon") or self.primary_output
-                elif isinstance(saved, list):
-                    it.cell = (PAD + saved[0] * self.cw, PAD + saved[1] * self.ch)
-                    it.saved_cell = it.cell
-                    it.mon = saved[2] if len(saved) > 2 else self.primary_output
-                else:
-                    it.cell = None; it.saved_cell = None; it.mon = self.primary_output
-                if pending is not None and isinstance(pending, (list, tuple)) and len(pending) >= 2:
-                    it.cell = (int(pending[0]), int(pending[1])); it.saved_cell = it.cell; it.mon = self.current_monitor or self.primary_output
             self.items = items
             self.sel = {i for i in items if i.key in old_sel}
             self.cut_paths = {p for p in self.cut_paths if os.path.lexists(p)}
@@ -753,8 +667,8 @@ def run():
             if self.thumb_queue:
                 GLib.idle_add(self._load_thumb)
             self.hover = None
-            if self.views: self.layout_all_views()
-            else: self.layout()
+            self.layout()
+            self.area.queue_draw()
 
         def sort_key(self, it):
             mode = self.cfg["sort"]
@@ -781,46 +695,36 @@ def run():
             icon, self.cw, self.ch = self.metrics()
             self.cols = max(1, (alloc.width - 2 * PAD) // self.cw)
             self.rows = max(1, (alloc.height - 2 * PAD) // self.ch)
-            log_state=(self.current_monitor,alloc.width,alloc.height,self.cols,self.rows,len(self.items),len(self.cfg.get("positions",{})))
-            if log_state != self.last_layout_log:
-                print("gvc-desktop: layout monitor=%s alloc=%sx%s grid=%sx%s items=%s saved=%s" % log_state, file=sys.stderr, flush=True)
-                self.last_layout_log=log_state
-            visible = self.view_items()
-            placed = []
-            if self.cfg["auto_arrange"]:
-                for idx, it in enumerate(sorted(visible, key=self.sort_key)):
-                    col, row = idx // self.rows, idx % self.rows
-                    it.cell = (PAD + col * self.cw, PAD + row * self.ch)
-                return
-            for it in visible:
-                base = it.saved_cell if it.saved_cell is not None else it.cell
-                if base is None:
-                    idx = len(placed); base = (PAD + (idx // self.rows) * self.cw, PAD + (idx % self.rows) * self.ch)
-                    it.saved_cell = base
-                max_x, max_y = max(PAD, alloc.width - self.cw - PAD), max(PAD, alloc.height - self.ch - PAD)
-                x, y = min(max(PAD, int(base[0])), max_x), min(max(PAD, int(base[1])), max_y)
-                if any(self.rects_overlap((x,y), p) for p in placed):
-                    x, y = self.nearest_free_pixel(x, y, placed, alloc.width, alloc.height)
-                it.cell = (x,y); placed.append((x,y))
+            saved = {} if self.cfg["auto_arrange"] else self.cfg["positions"]
+            taken = {}
+            rest = []
+            for it in self.items:
+                cell = saved.get(it.key)
+                if cell and cell[0] < self.cols and cell[1] < self.rows and tuple(cell) not in taken:
+                    it.cell = tuple(cell)
+                    taken[it.cell] = it
+                else:
+                    rest.append(it)
+            still = []
+            for it in rest:
+                want = self.pending_cells.pop(it.key, None)
+                if want is not None:
+                    free = self.nearest_free(want, taken)
+                    if free:
+                        it.cell = free
+                        taken[free] = it
+                        continue
+                still.append(it)
+            col = row = 0
+            for it in still:
+                while (col, row) in taken:
+                    row += 1
+                    if row >= self.rows:
+                        row = 0
+                        col += 1
+                it.cell = (col, row)  # além da grade visível só quando há itens demais
+                taken[it.cell] = it
             self.area.queue_draw()
-
-        def rects_overlap(self, pos, other):
-            return not (pos[0] + self.cw <= other[0] or other[0] + self.cw <= pos[0] or
-                        pos[1] + self.ch <= other[1] or other[1] + self.ch <= pos[1])
-
-        def nearest_free_pixel(self, x, y, placed, width, height):
-            step = 8
-            max_x, max_y = max(PAD, width - self.cw - PAD), max(PAD, height - self.ch - PAD)
-            for radius in range(0, max(width,height), step):
-                candidates=[]
-                for dx in range(-radius,radius+1,step):
-                    for dy in range(-radius,radius+1,step):
-                        if max(abs(dx),abs(dy)) != radius: continue
-                        px=min(max(PAD,x+dx),max_x); py=min(max(PAD,y+dy),max_y)
-                        if not any(self.rects_overlap((px,py),q) for q in placed): candidates.append((abs(px-x)+abs(py-y),px,py))
-                if candidates:
-                    _,px,py=min(candidates); return px,py
-            return min(max(PAD,x),max_x),min(max(PAD,y),max_y)
 
         def nearest_free(self, cell, taken):
             c0 = min(max(0, cell[0]), self.cols - 1)
@@ -840,22 +744,17 @@ def run():
             return None
 
         def persist_positions(self):
-            if self.cfg["auto_arrange"]: return
-            saved = dict(self.cfg.get("positions", {}))
-            for item in self.items:
-                if item.cell is not None:
-                    if item.mon not in self.views and item.mon != self.primary_output:
-                        continue  # preserva a posição original de uma tela temporariamente desconectada
-                    base = item.saved_cell if item.saved_cell is not None else item.cell
-                    saved[item.key] = {"x": max(0,int(base[0])), "y": max(0,int(base[1])), "mon": item.mon or self.primary_output}
-            self.cfg["positions"] = saved; save_cfg(self.cfg)
+            if self.cfg["auto_arrange"]:
+                return
+            self.cfg["positions"] = {i.key: [i.cell[0], i.cell[1]] for i in self.items
+                                     if i.cell[0] < self.cols and i.cell[1] < self.rows}
+            save_cfg(self.cfg)
 
         def cell_rect(self, cell):
-            return int(cell[0]), int(cell[1]), self.cw, self.ch
+            return PAD + cell[0] * self.cw, PAD + cell[1] * self.ch, self.cw, self.ch
 
         def item_at(self, x, y):
-            for it in self.view_items():
-                if it.cell is None: continue
+            for it in self.items:
                 cx, cy, w, h = self.cell_rect(it.cell)
                 if cx + 4 <= x < cx + w - 4 and cy + 2 <= y < cy + h - 2:
                     return it
@@ -955,14 +854,14 @@ def run():
             cr.paint()
             cr.set_operator(cairo.OPERATOR_OVER)
             if not self.layered:
-                alloc = _w.get_allocation()
+                alloc = self.area.get_allocation()
                 grad = cairo.LinearGradient(0, 0, alloc.width, alloc.height)
                 grad.add_color_stop_rgb(0, 0.08, 0.13, 0.22)
                 grad.add_color_stop_rgb(1, 0.18, 0.27, 0.45)
                 cr.set_source(grad)
                 cr.paint()
             dragging = set(self.drag["items"]) if self.drag and self.drag["active"] else set()
-            for it in self.view_items():
+            for it in self.items:
                 self.draw_item(cr, it, dragging)
             if self.drag and self.drag["active"]:
                 self.draw_drag(cr)
@@ -1039,7 +938,7 @@ def run():
                 cr.set_line_width(2)
                 cr.stroke()
             elif d.get("cell") is not None and not self.cfg["auto_arrange"]:
-                x, y = d["cell"]; w, h = self.cw, self.ch
+                x, y, w, h = self.cell_rect(d["cell"])
                 self.rounded(cr, x + 3.5, y + 2.5, w - 7, h - 5, 6)
                 cr.set_source_rgba(1, 1, 1, 0.10)
                 cr.fill()
@@ -1058,8 +957,7 @@ def run():
         def rubber_update(self):
             x1, y1, x2, y2 = self.rubber_rect()
             hit = set()
-            for it in self.view_items():
-                if it.cell is None: continue
+            for it in self.items:
                 cx, cy, w, h = self.cell_rect(it.cell)
                 if cx + 6 < x2 and cx + w - 6 > x1 and cy + 4 < y2 and cy + h - 4 > y1:
                     hit.add(it)
@@ -1166,34 +1064,37 @@ def run():
                     return tgt
             return None
 
-        def cell_from_pointer(self, x, y, drag=None):
-            drag = drag or self.drag
-            if drag is None: return (PAD, PAD)
-            ox, oy = drag["off"]
-            px = max(PAD, int(round((x - ox) / 8) * 8))
-            py = max(PAD, int(round((y - oy) / 8) * 8))
-            return (px, py)
+        def cell_from_pointer(self, x, y):
+            ox, oy = self.drag["off"]
+            col = int(round((x - ox - PAD) / self.cw))
+            row = int(round((y - oy - PAD) / self.ch))
+            return (min(max(0, col), self.cols - 1), min(max(0, row), self.rows - 1))
 
         def finish_drag(self, drag, x, y):
             files = [i for i in drag["items"] if i.kind == "file"]
             target = self.drop_target_for(drag, x, y)
             if target is not None and files:
-                if target.kind == "trash": self.trash_files([i.path for i in files])
-                else: self.transfer([i.path for i in files], target.path, move=True)
+                if target.kind == "trash":
+                    self.trash_files([i.path for i in files])
+                else:
+                    self.transfer([i.path for i in files], target.path, move=True)
                 return
-            if self.cfg["auto_arrange"]: return
+            if self.cfg["auto_arrange"]:
+                return
             anchor = drag["anchor"]
-            new_pos = self.cell_from_pointer(x, y, drag)
-            dx, dy = new_pos[0] - anchor.cell[0], new_pos[1] - anchor.cell[1]
-            if dx == 0 and dy == 0: return
+            new_anchor = self.cell_from_pointer(x, y)
+            dc, dr = new_anchor[0] - anchor.cell[0], new_anchor[1] - anchor.cell[1]
+            if dc == 0 and dr == 0:
+                return
             moving = set(drag["items"])
-            alloc = self.area.get_allocation()
-            taken = [i.cell for i in self.view_items() if i not in moving and i.cell is not None]
-            for item in drag["items"]:
-                want=(max(PAD,item.cell[0]+dx),max(PAD,item.cell[1]+dy))
-                free=self.nearest_free_pixel(want[0],want[1],taken,alloc.width,alloc.height)
-                item.cell=free; item.saved_cell=free; taken.append(free)
-            self.persist_positions(); self.area.queue_draw()
+            taken = {i.cell: i for i in self.items if i not in moving}
+            for it in sorted(drag["items"], key=lambda i: (i.cell[0], i.cell[1])):
+                want = (min(max(0, it.cell[0] + dc), self.cols - 1), min(max(0, it.cell[1] + dr), self.rows - 1))
+                free = want if want not in taken else self.nearest_free(want, taken)
+                if free is not None:
+                    taken[free] = it
+                    it.cell = free
+            self.persist_positions()
 
         def drop_target_for(self, drag, x, y):
             tgt = self.item_at(x, y)
@@ -1224,12 +1125,12 @@ def run():
                 return
             outside = [p for p in paths if os.path.dirname(os.path.abspath(p)) != os.path.abspath(self.ddir)]
             if outside:
-                place = (max(PAD, int(x - self.cw / 2)), max(PAD, int(y - self.ch / 2)))
-                self.transfer(outside, self.ddir, move=move, place=place)
+                cell = (int((x - PAD) // self.cw), int((y - PAD) // self.ch))
+                self.transfer(outside, self.ddir, move=move, place=cell)
 
         # ---------------------------------------------------------- operações de arquivos
         def error(self, text):
-            dlg = Gtk.MessageDialog(transient_for=getattr(self, "win", None), modal=True, message_type=Gtk.MessageType.ERROR, buttons=Gtk.ButtonsType.CLOSE, text=text)
+            dlg = Gtk.MessageDialog(message_type=Gtk.MessageType.ERROR, buttons=Gtk.ButtonsType.CLOSE, text=text)
             dlg.set_title("Área de trabalho")
             dlg.set_position(Gtk.WindowPosition.CENTER)
             dlg.run()
@@ -1297,7 +1198,7 @@ def run():
 
         def delete_forever(self, items):
             names = ", ".join(i.label for i in items[:3]) + ("…" if len(items) > 3 else "")
-            dlg = Gtk.MessageDialog(transient_for=getattr(self, "win", None), modal=True, message_type=Gtk.MessageType.WARNING, buttons=Gtk.ButtonsType.NONE,
+            dlg = Gtk.MessageDialog(message_type=Gtk.MessageType.WARNING, buttons=Gtk.ButtonsType.NONE,
                                     text="Excluir permanentemente?")
             dlg.format_secondary_text("%s será excluído sem passar pela Lixeira e não poderá ser recuperado." % names)
             dlg.add_button("Cancelar", Gtk.ResponseType.CANCEL)
@@ -1317,7 +1218,7 @@ def run():
                 count = len(os.listdir(os.path.join(TRASH, "files")))
             except OSError:
                 count = 0
-            dlg = Gtk.MessageDialog(transient_for=getattr(self, "win", None), modal=True, message_type=Gtk.MessageType.WARNING, buttons=Gtk.ButtonsType.NONE,
+            dlg = Gtk.MessageDialog(message_type=Gtk.MessageType.WARNING, buttons=Gtk.ButtonsType.NONE,
                                     text="Esvaziar a Lixeira?")
             dlg.format_secondary_text("Os %d itens da Lixeira serão excluídos permanentemente." % count
                                       if count != 1 else "O item da Lixeira será excluído permanentemente.")
@@ -1442,7 +1343,7 @@ def run():
 
         # ---------------------------------------------------------- novo / renomear / propriedades
         def ask_text(self, title, label, value, select_stem=False):
-            dlg = Gtk.Dialog(title=title, transient_for=getattr(self, "win", None), modal=True)
+            dlg = Gtk.Dialog(title=title)
             dlg.set_position(Gtk.WindowPosition.CENTER)
             dlg.set_default_size(380, -1)
             dlg.add_button("Cancelar", Gtk.ResponseType.CANCEL)
@@ -1470,58 +1371,43 @@ def run():
             return result
 
         def new_folder(self, *_a):
-            name = self.ask_text("Nova pasta", "Nome da pasta:", "Nova pasta")
-            if not name:
-                return
-            if "/" in name or name in (".", ".."):
-                self.error("Esse nome não é válido.")
-                return
-            path = unique_path(self.ddir, name)
+            path = unique_path(self.ddir, "Nova pasta")
             try:
                 os.mkdir(path)
             except OSError as exc:
                 self.error("Não foi possível criar a pasta: %s" % exc)
                 return
-            self.after_create(path, False)
+            self.after_create(path, True)
 
         def new_text(self, *_a):
-            name = self.ask_text("Novo documento de texto", "Nome do arquivo:", "Novo documento de texto.txt")
-            if not name:
-                return
-            if "/" in name or name in (".", ".."):
-                self.error("Esse nome não é válido.")
-                return
-            if not os.path.splitext(name)[1]:
-                name += ".txt"
-            path = unique_path(self.ddir, name)
+            path = unique_path(self.ddir, "Novo documento de texto.txt")
             try:
                 open(path, "x").close()
             except OSError as exc:
                 self.error("Não foi possível criar o arquivo: %s" % exc)
                 return
-            self.after_create(path, False)
+            self.after_create(path, True)
 
         def after_create(self, path, fresh=False):
             self.reload_items()
             it = next((i for i in self.items if i.path == path), None)
             if it is not None:
                 xy, self.menu_xy = getattr(self, "menu_xy", None), None
-                it.mon = getattr(self, "menu_view", self.primary_output) or self.primary_output
                 if xy and not self.cfg["auto_arrange"]:
-                    it.cell = (max(PAD, int(xy[0] - self.cw/2)), max(PAD, int(xy[1] - self.ch/2)))
-                    it.saved_cell = it.cell
+                    col = min(max(0, int((xy[0] - PAD) // self.cw)), self.cols - 1)
+                    row = min(max(0, int((xy[1] - PAD) // self.ch)), self.rows - 1)
+                    if not any(tuple(j.cell) == (col, row) for j in self.items if j is not it):
+                        it.cell = (col, row)
                 self.sel = {it}
-                self.layout_all_views()
                 self.persist_positions()
-                if fresh:
-                    GLib.idle_add(self.rename_item, it, fresh)
+                self.area.queue_draw()
+                GLib.idle_add(self.rename_item, it, fresh)
 
         def discard_new(self, it):
             """Cancelar no nome de um item recém-criado desfaz a criação."""
             try:
                 os.rmdir(it.path) if os.path.isdir(it.path) else os.remove(it.path)
-            except OSError as exc:
-                print("gvc-desktop: não foi possível desfazer item novo %s: %s" % (it.path, exc), file=sys.stderr, flush=True)
+            except OSError:
                 return
             self.sel = set()
             self.reload_items()
@@ -1555,10 +1441,10 @@ def run():
                     self.error("Já existe um item chamado \"%s\" aqui." % new)
                     return False
                 os.rename(it.path, dst)
-                cell = self.cfg["positions"].pop(it.key, None) or {"x": it.cell[0], "y": it.cell[1], "mon": it.mon}
+                cell = self.cfg["positions"].pop(it.key, None) or list(it.cell)
                 self.cfg["positions"][new] = cell
                 save_cfg(self.cfg)
-                if isinstance(cell, dict): self.pending_cells[new] = (cell.get("x", PAD), cell.get("y", PAD))
+                self.pending_cells[new] = tuple(cell)
             except OSError as exc:
                 self.error("Não foi possível renomear: %s" % exc)
             self.reload_items()
@@ -1584,7 +1470,7 @@ def run():
                 fh.write("\n".join(out) + "\n")
 
         def properties(self, it):
-            dlg = Gtk.Dialog(title="Propriedades", transient_for=getattr(self, "win", None), modal=True)
+            dlg = Gtk.Dialog(title="Propriedades")
             dlg.set_position(Gtk.WindowPosition.CENTER)
             dlg.add_button("Fechar", Gtk.ResponseType.CLOSE)
             grid = Gtk.Grid(column_spacing=14, row_spacing=6, border_width=16)
@@ -1658,7 +1544,6 @@ def run():
         # ---------------------------------------------------------- menus
         def show_menu(self, menu, ev):
             self.menu = menu
-            self.menu_view = self.current_monitor
             self.menu_xy = (ev.x, ev.y) if hasattr(ev, "x") else None
             menu.show_all()
             menu.popup_at_pointer(ev)
@@ -1698,6 +1583,8 @@ def run():
             self.sep(view)
             self.mi(view, "Mostrar ícones da área de trabalho", lambda: self.set_cfg(show_icons=not c["show_icons"]),
                     check=c["show_icons"])
+            self.mi(view, "Mostrar Lixeira", lambda: self.set_cfg(show_trash=not c["show_trash"]), check=c["show_trash"],
+                    sensitive=c["show_icons"] or not c["show_trash"])
             self.mi(view, "Mostrar Pasta pessoal", lambda: self.set_cfg(show_home=not c["show_home"]), check=c["show_home"])
             self.mi(view, "Mostrar arquivos ocultos", lambda: self.set_cfg(show_hidden=not c["show_hidden"]),
                     check=c["show_hidden"])
@@ -1719,11 +1606,6 @@ def run():
             self.mi(m, "Personalizar", lambda: spawn(["gvc-settings", "--menu", "personalization"]))
             return m
 
-        def move_selected_to_monitor(self, output):
-            for item in self.selected():
-                item.mon = output
-            self.layout_all_views(); self.persist_positions()
-
         def item_menu(self):
             m = Gtk.Menu()
             sel = self.selected()
@@ -1731,14 +1613,10 @@ def run():
                 self.mi(m, "Abrir", self.open_trash)
                 self.mi(m, "Esvaziar Lixeira", self.empty_trash, sensitive=self.trash_full)
                 self.sep(m)
+                self.mi(m, "Ocultar da área de trabalho", lambda: self.hide_special("show_trash"))
+                self.sep(m)
                 self.mi(m, "Propriedades", lambda: self.properties(sel[0]))
                 return m
-            if sel and len(self.views) > 1:
-                move_menu = self.sub(m, "Mover para o monitor")
-                for output in self.views:
-                    if output != self.current_monitor:
-                        self.mi(move_menu, output, lambda name=output: self.move_selected_to_monitor(name))
-                self.sep(m)
             if len(sel) == 1 and sel[0].kind == "home":
                 self.mi(m, "Abrir", lambda: self.open_item(sel[0]))
                 self.mi(m, "Abrir no GVC COMANDS", lambda: self.open_terminal(HOME))

@@ -12,13 +12,11 @@ import urllib.request
 from tkinter import ttk
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from gvc_version import user_agent
 import gvc_theme as T
 from gvc_theme import C
 
 APP = "gvc-maps"
-UA = user_agent("GVC-OS-Maps", "(desktop leve; contato: gvc-os@localhost)")
+UA = "GVC-OS-Maps/2.1.1 (desktop leve; contato: gvc-os@localhost)"
 TILE = 256
 MIN_Z, MAX_Z = 2, 19
 

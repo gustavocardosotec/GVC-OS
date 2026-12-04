@@ -4,5 +4,6 @@
   "icon": "icon.png",
   "exec": "python3 main.py",
   "category": "Produtividade",
-  "description": "Lista de afazeres com prioridades e datas"
+  "description": "Lista de afazeres com prioridades e datas",
+  "version": "2.1.1"
 }

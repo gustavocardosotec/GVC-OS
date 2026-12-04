@@ -4,5 +4,6 @@
   "icon": "icon.png",
   "exec": "python3 main.py",
   "category": "Sistema",
-  "description": "CPU, RAM, disco e rede em tempo real"
+  "description": "CPU, RAM, disco e rede em tempo real",
+  "version": "2.1.1"
 }

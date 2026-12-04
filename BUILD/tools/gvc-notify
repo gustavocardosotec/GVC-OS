@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# gvc-notify - controle das notificações do GVC OS (fala com o gvc-notifyd).
+# gvc-notify - controle das notificações do GVC OS 2.1.1 (fala com o gvc-notifyd).
 #   gvc-notify toggle | open | close      abre/fecha a central de notificações
 #   gvc-notify clear | read               apaga tudo / marca tudo como lido
 #   gvc-notify dnd [on|off|toggle|status] modo Não perturbe (sem popup e sem som)
