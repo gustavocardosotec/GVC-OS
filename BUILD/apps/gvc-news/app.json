@@ -4,6 +4,5 @@
   "icon": "icon.png",
   "exec": "python3 main.py",
   "category": "Internet",
-  "description": "Leitor de notícias RSS com categorias e modo leitura",
-  "version": "2.0"
+  "description": "Leitor de notícias RSS com categorias e modo leitura"
 }

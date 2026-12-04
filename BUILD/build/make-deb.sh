@@ -2,13 +2,13 @@
 # =============================================================================
 # Gera out/gvc-work_<versão>_all.deb: pacote Debian do GVC WORK (payload + instalador).
 # Autor e direitos autorais: Gustavo Vicente Cardoso (GVC Dev) - https://www.instagram.com/gvc.dev/
-# Uso: ./build/make-deb.sh        Instalar: sudo apt install ./out/gvc-work_2.0_all.deb
+# Uso: ./build/make-deb.sh        A versão do pacote vem de apps/version.json.
 # O pacote guarda o payload em /usr/share/gvc-work/payload; o postinst roda o gvc-work-setup (instala apps,
 # ícones, .desktop e associações) e o prerm remove tudo.
 # =============================================================================
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${GVC_WORK_VERSION:-2.0}"
+VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["version"])' "$ROOT/apps/version.json")"
 OUT="$ROOT/out"
 PKG="$(mktemp -d)"
 trap 'rm -rf "$PKG"' EXIT
@@ -20,6 +20,8 @@ fi
 PL="$PKG/usr/share/gvc-work/payload"
 install -d "$PL/apps" "$PL/assets" "$PL/assets/icons/GVC" "$PL/config/applications" "$PL/tools" "$PKG/usr/share/gvc-os" "$PKG/DEBIAN"
 cp -a "$ROOT/apps/gvc-work" "$PL/apps/"
+install -m 644 "$ROOT/apps/gvc_version.py" "$PL/apps/gvc_version.py"
+install -m 644 "$ROOT/apps/version.json" "$PL/apps/version.json"
 cp -a "$ROOT/assets/work" "$PL/assets/"
 cp -a "$ROOT/assets/icons/GVC/." "$PL/assets/icons/GVC/"
 cp -a "$ROOT"/config/applications/gvc-{docs,sheets,slides,pdf,notes,songs,work}.desktop "$PL/config/applications/"

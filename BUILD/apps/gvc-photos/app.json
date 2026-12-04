@@ -5,7 +5,6 @@
   "exec": "python3 main.py",
   "category": "Gráficos",
   "description": "Visualizador de imagens integrado ao GVC Explorer",
-  "version": "2.0",
   "no_display": true,
   "mime_types": [
     "image/jpeg",

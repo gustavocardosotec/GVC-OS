@@ -2,7 +2,7 @@
 # gvc-windeco - decoração das janelas do GVC OS (labwc): botões coloridos, tema e diagnóstico.
 #   gvc-windeco install   instala o tema GVC (botões SVG; em labwc antigo, botões xbm) e recarrega o labwc
 #   gvc-windeco doctor    mostra versão do labwc, arquivos do tema e o que pode estar errado
-#   gvc-windeco chrome    garante que o Chrome desenhe a própria barra (a única que aparece nele)
+#   gvc-windeco chrome    configura o Chrome para usar a decoração do sistema
 # O labwc só lê botões SVG/PNG a partir da versão 0.7. Abaixo disso usamos botões xbm (monocromáticos, coloridos
 # pelo themerc) para os botões nunca sumirem nem ficarem pretos.
 set -u
@@ -59,7 +59,7 @@ def write(name, g):
         f.write(f"#define {name}_width {N}\n#define {name}_height {N}\nstatic unsigned char {name}_bits[] = {{\n")
         f.write(", ".join(f"0x{v:02x}" for v in data) + " };\n")
 for k, pts in glyph.items():
-    write(k, cut(circle(), pts))
+    write(k, circle())
     write(k + "_hover", cut(circle(), pts))
 PY
 }
@@ -84,7 +84,7 @@ cmd_install() {
 }
 
 cmd_chrome() {
-  # O labwc não desenha barra no Chrome (regra serverDecoration=no); o Chrome precisa desenhar a dele.
+  # O Chrome usa a decoração do compositor labwc (bolinhas do tema GVC).
   # Só mexe nos arquivos quando o Chrome não está aberto (ele reescreve as preferências ao fechar).
   pgrep -x chrome >/dev/null 2>&1 && return 0
   python3 - "$HOME/.config/google-chrome" <<'PY'
@@ -98,8 +98,8 @@ for rel in ("Default/Preferences", "Local State"):
             with open(p, encoding="utf-8") as f: data = json.load(f)
         except Exception:
             data = {}
-        if data.get("browser", {}).get("custom_chrome_frame") is True: continue
-        data.setdefault("browser", {})["custom_chrome_frame"] = True
+        if data.get("browser", {}).get("custom_chrome_frame") is False: continue
+        data.setdefault("browser", {})["custom_chrome_frame"] = False
         tmp = p + ".gvc"
         with open(tmp, "w", encoding="utf-8") as f: json.dump(data, f, ensure_ascii=False)
         os.replace(tmp, p)

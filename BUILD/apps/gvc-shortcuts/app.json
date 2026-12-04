@@ -4,6 +4,5 @@
   "icon": "icon.png",
   "exec": "python3 main.py",
   "category": "Utilitários",
-  "description": "Teclado virtual e mapa de caracteres especiais",
-  "version": "2.0"
+  "description": "Teclado virtual e mapa de caracteres especiais"
 }

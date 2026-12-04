@@ -1,0 +1,958 @@
+#!/usr/bin/env python3
+"""gvc-notifyd - notificações do GVC OS.
+
+Serviço org.freedesktop.Notifications (o mesmo que Chrome, aplicativos e notify-send usam):
+  * popup no canto superior direito (translúcido, cantos arredondados), some sozinho em poucos segundos;
+  * imagem/ícone do aplicativo ou do site, título e texto; em navegadores mostra o NOME DO SITE (WhatsApp, Claude...);
+  * central com o histórico (sino na barra superior ou Super+N): marcar como lida, apagar uma, limpar tudo;
+  * Não perturbar (botão direito no sino): guarda no histórico, mas sem popup nem som.
+Controle: `gvc-notify` (toggle, clear, read, dnd, status...). Histórico em ~/.local/share/gvc-os/notifications.json.
+"""
+import hashlib
+import html
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+from urllib.parse import unquote
+
+APP_VERSION_DIR = Path("/opt/gvc/apps")
+if not (APP_VERSION_DIR / "gvc_version.py").is_file():
+    APP_VERSION_DIR = Path(__file__).resolve().parent.parent / "apps"
+sys.path.insert(0, str(APP_VERSION_DIR))
+from gvc_version import get_version
+
+VERSION = get_version()
+MAX_HISTORY = 150
+HOME = os.path.expanduser("~")
+DATA = os.path.join(os.environ.get("XDG_DATA_HOME", os.path.join(HOME, ".local/share")), "gvc-os")
+CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.join(HOME, ".config")), "gvc-os")
+CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.join(HOME, ".cache")), "gvc-os", "notify-icons")
+HISTORY_FILE = os.path.join(DATA, "notifications.json")
+DND_FILE = os.path.join(CONF, "dnd")
+THEME_FILE = os.path.join(CONF, "theme")
+STATE_FILE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "gvc-notify-state")
+WAYBAR_SIGNAL = "RTMIN+10"
+
+# ----------------------------------------------------------------------------- lógica pura (testável sem GTK)
+BRANDS = {"whatsapp": "WhatsApp", "claude": "Claude", "gmail": "Gmail", "github": "GitHub", "telegram": "Telegram",
+          "discord": "Discord", "slack": "Slack", "youtube": "YouTube", "x": "X", "twitter": "X", "instagram": "Instagram",
+          "facebook": "Facebook", "messenger": "Messenger", "linkedin": "LinkedIn", "outlook": "Outlook",
+          "chatgpt": "ChatGPT", "openai": "OpenAI", "reddit": "Reddit", "spotify": "Spotify", "notion": "Notion",
+          "trello": "Trello", "zoom": "Zoom", "teams": "Teams", "netflix": "Netflix", "twitch": "Twitch",
+          "mercadolivre": "Mercado Livre", "ifood": "iFood", "nubank": "Nubank", "gemini": "Gemini"}
+GOOGLE_SUB = {"mail": "Gmail", "calendar": "Google Agenda", "meet": "Google Meet", "chat": "Google Chat",
+              "drive": "Google Drive", "docs": "Google Docs", "gemini": "Gemini", "photos": "Google Fotos"}
+SECOND_LEVEL = {"com", "co", "org", "net", "gov", "edu", "ac"}
+BROWSERS = (("chrome", "Chrome"), ("chromium", "Chromium"), ("firefox", "Firefox"), ("brave", "Brave"),
+            ("vivaldi", "Vivaldi"), ("opera", "Opera"), ("msedge", "Edge"), ("edge", "Edge"))
+
+
+def site_name(origin):
+    """'web.whatsapp.com' -> 'WhatsApp'; 'claude.ai' -> 'Claude'; 'mail.google.com' -> 'Gmail'."""
+    host = re.sub(r"^[a-z][a-z0-9+.-]*://", "", (origin or "").strip().lower()).split("/")[0].split(":")[0]
+    if host.startswith("www."):
+        host = host[4:]
+    if not host:
+        return ""
+    labels = host.split(".")
+    if len(labels) == 1:
+        return host.capitalize()
+    core = labels[:-1]
+    if len(core) > 1 and core[-1] in SECOND_LEVEL:
+        core = core[:-1]
+    main = core[-1]
+    if main == "google":
+        return GOOGLE_SUB.get(core[-2], "Google") if len(core) > 1 else "Google"
+    return BRANDS.get(main, main.replace("-", " ").title())
+
+
+def browser_label(app, desktop=""):
+    s = f"{app} {desktop}".lower()
+    for key, label in BROWSERS:
+        if key in s:
+            return label
+    return ""
+
+
+def header_text(app, site, browser):
+    if site and browser:
+        return f"{site} · {browser}"
+    return site or app or "Sistema"
+
+
+def strip_markup(text):
+    text = re.sub(r"<img[^>]*>", "", text or "", flags=re.I)
+    text = re.sub(r"<[^>]+>", "", text)
+    return html.unescape(text).strip()
+
+
+def safe_markup(text, validate=None):
+    """Mantém só <b>, <i>, <u>; links viram texto. validate(str)->bool confirma que o Pango aceita o resultado."""
+    t = re.sub(r"<img[^>]*>", "", text or "", flags=re.I)
+    t = re.sub(r"<a\b[^>]*>(.*?)</a>", r"\1", t, flags=re.I | re.S)
+    t = re.sub(r"<(?!/?(?:b|i|u)>)[^>]*>", "", t, flags=re.I)
+    t = t.strip()
+    if validate is None or validate(t):
+        return t
+    return html.escape(strip_markup(text), quote=False)
+
+
+def ago(ts, now=None):
+    d = max(0, int((now or time.time()) - ts))
+    if d < 45:
+        return "agora"
+    if d < 3600:
+        return f"{max(1, d // 60)} min"
+    if d < 86400:
+        return f"{d // 3600} h"
+    if d < 172800:
+        return "ontem"
+    return time.strftime("%d/%m", time.localtime(ts))
+
+
+def day_label(ts, now=None):
+    n = time.localtime(now or time.time())
+    t = time.localtime(ts)
+    if (t.tm_year, t.tm_yday) == (n.tm_year, n.tm_yday):
+        return "Hoje"
+    y = time.localtime((now or time.time()) - 86400)
+    if (t.tm_year, t.tm_yday) == (y.tm_year, y.tm_yday):
+        return "Ontem"
+    return time.strftime("%d/%m/%Y", t)
+
+
+def popup_ms(urgency, expire):
+    """Poucos segundos: 5 s normais, 3,5 s baixa; o Chrome pede 25 s e é limitado a 6 s; crítica fica 10 s."""
+    if urgency >= 2 or expire == 0:
+        return 10000
+    if urgency == 0:
+        return 3500
+    if expire and expire > 0:
+        return max(3000, min(6000, expire))
+    return 5000
+
+
+def parse_actions(flat):
+    pairs = list(zip(flat[0::2], flat[1::2]))
+    return [(k, v) for k, v in pairs]
+
+
+def initial_of(text):
+    for ch in text or "":
+        if ch.isalnum():
+            return ch.upper()
+    return "•"
+
+
+def hue_of(text):
+    return int(hashlib.sha1((text or "x").encode()).hexdigest()[:4], 16) % 360
+
+
+# ---- GUI -------------------------------------------------------------------------------------------------------
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
+import cairo  # noqa: E402
+import colorsys  # noqa: E402
+
+try:
+    gi.require_version("GtkLayerShell", "0.1")
+    from gi.repository import GtkLayerShell  # noqa: E402
+    LAYER = bool(GtkLayerShell.is_supported()) if hasattr(GtkLayerShell, "is_supported") else True
+except (ValueError, ImportError):
+    GtkLayerShell = None
+    LAYER = False
+
+CARD_W = 356
+OUT = 12          # margem transparente em volta do cartão (para a sombra)
+BAR_H = 34        # só usado sem layer-shell
+GAP = 6
+
+CSS = b"""
+window.gvc-notif { background: transparent; }
+.card { border-radius: 16px; padding: 12px 14px; background: rgba(28,34,52,.88); border: 1px solid rgba(255,255,255,.13);
+        box-shadow: 0 12px 34px rgba(0,0,0,.40); }
+.light .card { background: rgba(251,251,254,.90); border: 1px solid rgba(0,0,0,.08); box-shadow: 0 12px 34px rgba(20,30,60,.24); }
+.item { border-radius: 14px; padding: 10px 12px; background: rgba(255,255,255,.06); }
+.light .item { background: rgba(0,0,0,.045); }
+.item:hover { background: rgba(255,255,255,.10); }
+.light .item:hover { background: rgba(0,0,0,.075); }
+.meta { font-size: 11px; color: #9ba8c4; }
+.light .meta { color: #6a7390; }
+.ntitle { font-size: 13px; font-weight: 700; color: #f3f6fc; }
+.light .ntitle { color: #161b28; }
+.nbody { font-size: 12px; color: #d3daea; }
+.light .nbody { color: #2c3347; }
+.head { font-size: 17px; font-weight: 800; color: #f3f6fc; }
+.light .head { color: #161b28; }
+.day { font-size: 11px; font-weight: 700; color: #8b97b1; margin-top: 6px; }
+.dot { color: #3b82f6; font-size: 10px; }
+.empty { font-size: 13px; color: #8b97b1; padding: 34px 0; }
+button.pill, button.ibtn, button.act { background-image: none; box-shadow: none; border: none; min-height: 0; min-width: 0;
+        background-color: rgba(255,255,255,.11); color: #e8edf8; border-radius: 999px; font-size: 11px; }
+button.pill { padding: 4px 12px; } button.act { padding: 4px 12px; margin-top: 4px; font-weight: 600; }
+button.ibtn { padding: 1px 7px; font-size: 12px; }
+button.pill:hover, button.ibtn:hover, button.act:hover { background-color: rgba(255,255,255,.20); }
+button.pill.on { background-color: #2563eb; color: #fff; }
+.light button.pill, .light button.ibtn, .light button.act { background-color: rgba(0,0,0,.07); color: #222b40; }
+.light button.pill:hover, .light button.ibtn:hover, .light button.act:hover { background-color: rgba(0,0,0,.13); }
+.light button.pill.on { background-color: #2563eb; color: #fff; }
+scrolledwindow, viewport { background: transparent; }
+"""
+
+
+def theme_name():
+    try:
+        with open(THEME_FILE, encoding="utf-8") as fh:
+            return "light" if fh.read().strip() == "light" else "dark"
+    except OSError:
+        return "dark"
+
+
+def pango_ok(text):
+    try:
+        Pango.parse_markup(text, -1, "\0")
+        return True
+    except GLib.Error:
+        return False
+
+
+def load_pixbuf(path, size):
+    try:
+        return GdkPixbuf.Pixbuf.new_from_file_at_scale(path, size, size, True)
+    except (GLib.Error, TypeError):
+        return None
+
+
+def pixbuf_from_name(name, size=96):
+    """Nome de ícone do tema, caminho ou URI file:// -> Pixbuf (ou None)."""
+    if not name:
+        return None
+    if name.startswith("file://"):
+        name = unquote(name[7:])
+    if name.startswith("/"):
+        return load_pixbuf(name, size) if os.path.isfile(name) else None
+    try:
+        info = Gtk.IconTheme.get_default().lookup_icon(name, size, 0)
+        return load_pixbuf(info.get_filename(), size) if info and info.get_filename() else None
+    except (GLib.Error, TypeError):
+        return None
+
+
+def pixbuf_from_desktop(entry):
+    if not entry:
+        return None
+    try:
+        info = Gio.DesktopAppInfo.new(entry if entry.endswith(".desktop") else entry + ".desktop")
+        icon = info.get_icon() if info else None
+        if isinstance(icon, Gio.ThemedIcon) and icon.get_names():
+            return pixbuf_from_name(icon.get_names()[0])
+        if isinstance(icon, Gio.FileIcon):
+            return load_pixbuf(icon.get_file().get_path(), 96)
+    except (GLib.Error, TypeError, AttributeError):
+        pass
+    return None
+
+
+def pixbuf_from_image_data(v):
+    try:
+        w, h, rs, alpha, bps, _ch, data = v
+        return GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(bytes(data)), GdkPixbuf.Colorspace.RGB, bool(alpha), bps, w, h, rs)
+    except (ValueError, TypeError, GLib.Error):
+        return None
+
+
+def save_icon(pb):
+    """Guarda uma cópia (<=96 px) no cache: arquivos temporários do Chrome somem, o histórico continua com imagem."""
+    if pb is None:
+        return ""
+    w, h = pb.get_width(), pb.get_height()
+    if max(w, h) > 96:
+        k = 96.0 / max(w, h)
+        pb = pb.scale_simple(max(1, int(w * k)), max(1, int(h * k)), GdkPixbuf.InterpType.BILINEAR)
+    os.makedirs(CACHE, exist_ok=True)
+    path = os.path.join(CACHE, hashlib.sha1(pb.get_pixels()).hexdigest()[:20] + ".png")
+    if not os.path.exists(path):
+        try:
+            pb.savev(path, "png", [], [])
+        except GLib.Error:
+            return ""
+    return path
+
+
+class IconArea(Gtk.DrawingArea):
+    """Imagem arredondada (como no macOS) com o ícone do app/navegador como selo no canto, ou inicial colorida."""
+
+    def __init__(self, item, size=44):
+        super().__init__()
+        self.size, self.item = size, item
+        self.pb = load_pixbuf(item["icon"], size * 2) if item.get("icon") else None
+        self.badge = load_pixbuf(item["badge"], 32) if item.get("badge") else None
+        self.set_size_request(size + 4, size + 4)
+        self.set_valign(Gtk.Align.START)
+
+    def do_draw(self, cr):
+        s, r = self.size, self.size * 0.24
+        cr.new_sub_path()
+        cr.arc(s - r, r, r, -1.5708, 0)
+        cr.arc(s - r, s - r, r, 0, 1.5708)
+        cr.arc(r, s - r, r, 1.5708, 3.1416)
+        cr.arc(r, r, r, 3.1416, 4.7124)
+        cr.close_path()
+        cr.save()
+        cr.clip_preserve()
+        if self.pb:
+            cr.set_source_rgba(1, 1, 1, 0.92)
+            cr.fill_preserve()
+            k = min(s / self.pb.get_width(), s / self.pb.get_height())
+            cr.translate((s - self.pb.get_width() * k) / 2, (s - self.pb.get_height() * k) / 2)
+            cr.scale(k, k)
+            Gdk.cairo_set_source_pixbuf(cr, self.pb, 0, 0)
+            cr.paint()
+        else:
+            hue = hue_of(self.item.get("label") or self.item.get("app"))
+            c1 = colorsys.hls_to_rgb(hue / 360.0, 0.62, 0.70)
+            c2 = colorsys.hls_to_rgb(((hue + 40) % 360) / 360.0, 0.45, 0.70)
+            g = cairo.LinearGradient(0, 0, s, s)
+            g.add_color_stop_rgba(0, c1[0], c1[1], c1[2], 1)
+            g.add_color_stop_rgba(1, c2[0], c2[1], c2[2], 1)
+            cr.set_source(g)
+            cr.fill_preserve()
+            cr.set_source_rgba(1, 1, 1, 0.96)
+            cr.select_font_face("Inter", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+            cr.set_font_size(s * 0.46)
+            letter = initial_of(self.item.get("label") or self.item.get("app"))
+            ext = cr.text_extents(letter)
+            cr.move_to((s - ext.width) / 2 - ext.x_bearing, (s - ext.height) / 2 - ext.y_bearing)
+            cr.show_text(letter)
+        cr.restore()
+        cr.new_path()      # o caminho do recorte sobrevive ao restore(): sem isto o selo pintaria o quadrado todo
+        if self.badge:
+            bx, by, br = s - 5, s - 5, 9.5
+            cr.arc(bx, by, br, 0, 6.2832)
+            cr.set_source_rgba(1, 1, 1, 0.97)
+            cr.fill()
+            k = (br * 1.5) / max(self.badge.get_width(), self.badge.get_height())
+            cr.save()
+            cr.translate(bx - self.badge.get_width() * k / 2, by - self.badge.get_height() * k / 2)
+            cr.scale(k, k)
+            Gdk.cairo_set_source_pixbuf(cr, self.badge, 0, 0)
+            cr.paint()
+            cr.restore()
+        return False
+
+
+def set_input_region(win, widget):
+    """Só o cartão recebe cliques; a margem transparente da sombra deixa o clique passar para o que está atrás."""
+    def on_alloc(_w, a):
+        gw = win.get_window()
+        if gw is not None:
+            gw.input_shape_combine_region(cairo.Region(cairo.RectangleInt(OUT, OUT, max(1, a.width - 2 * OUT), max(1, a.height - 2 * OUT))), 0, 0)
+    win.connect("size-allocate", on_alloc)
+
+
+def make_window(role, theme, width):
+    win = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+    win.set_title("GVC Notificações")
+    win.set_decorated(False)
+    win.set_resizable(False)
+    win.set_skip_taskbar_hint(True)
+    win.set_skip_pager_hint(True)
+    win.set_app_paintable(True)
+    win.set_accept_focus(role == "panel")
+    vis = win.get_screen().get_rgba_visual()
+    if vis:
+        win.set_visual(vis)
+    ctx = win.get_style_context()
+    ctx.add_class("gvc-notif")
+    ctx.add_class(theme)
+    win.set_size_request(width + 2 * OUT, -1)
+    if LAYER:
+        GtkLayerShell.init_for_window(win)
+        GtkLayerShell.set_layer(win, GtkLayerShell.Layer.OVERLAY)
+        GtkLayerShell.set_namespace(win, "gvc-notifications")
+        GtkLayerShell.set_anchor(win, GtkLayerShell.Edge.TOP, True)
+        GtkLayerShell.set_anchor(win, GtkLayerShell.Edge.RIGHT, True)
+        GtkLayerShell.set_margin(win, GtkLayerShell.Edge.RIGHT, 4)
+        if role == "panel":
+            try:
+                GtkLayerShell.set_keyboard_mode(win, GtkLayerShell.KeyboardMode.ON_DEMAND)
+            except AttributeError:
+                GtkLayerShell.set_keyboard_interactivity(win, True)
+    else:
+        win.set_type_hint(Gdk.WindowTypeHint.NOTIFICATION)
+        win.set_keep_above(True)
+    return win
+
+
+def place(win, y):
+    if LAYER:
+        GtkLayerShell.set_margin(win, GtkLayerShell.Edge.TOP, int(y))
+    else:
+        geo = Gdk.Display.get_default().get_monitor(0).get_geometry()
+        win.move(geo.x + geo.width - win.get_size_request()[0] - 4, geo.y + BAR_H + int(y))
+
+
+def mk_label(text, cls, lines=0, markup=False):
+    lb = Gtk.Label()
+    if markup:
+        lb.set_markup(text)
+    else:
+        lb.set_text(text)
+    lb.set_xalign(0)
+    lb.set_hexpand(True)
+    lb.get_style_context().add_class(cls)
+    if lines:
+        lb.set_line_wrap(True)
+        lb.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        lb.set_ellipsize(Pango.EllipsizeMode.END)
+        lb.set_lines(lines)
+    else:
+        lb.set_ellipsize(Pango.EllipsizeMode.END)
+    lb.set_width_chars(1)
+    lb.set_max_width_chars(1)
+    return lb
+
+
+# ----------------------------------------------------------------------------- serviço
+XML = """<node>
+ <interface name="org.freedesktop.Notifications">
+  <method name="GetCapabilities"><arg direction="out" type="as"/></method>
+  <method name="Notify"><arg direction="in" type="s"/><arg direction="in" type="u"/><arg direction="in" type="s"/>
+   <arg direction="in" type="s"/><arg direction="in" type="s"/><arg direction="in" type="as"/><arg direction="in" type="a{sv}"/>
+   <arg direction="in" type="i"/><arg direction="out" type="u"/></method>
+  <method name="CloseNotification"><arg direction="in" type="u"/></method>
+  <method name="GetServerInformation"><arg direction="out" type="s"/><arg direction="out" type="s"/><arg direction="out" type="s"/><arg direction="out" type="s"/></method>
+  <signal name="NotificationClosed"><arg type="u"/><arg type="u"/></signal>
+  <signal name="ActionInvoked"><arg type="u"/><arg type="s"/></signal>
+ </interface>
+ <interface name="org.gvc.Notifyd">
+  <method name="Toggle"/><method name="Open"/><method name="Close"/><method name="ClearAll"/><method name="MarkAllRead"/>
+  <method name="SetDnd"><arg direction="in" type="s"/></method>
+  <method name="Status"><arg direction="out" type="s"/></method>
+ </interface>
+</node>"""
+
+
+class Popup:
+    def __init__(self, daemon, item):
+        self.d, self.item = daemon, item
+        self.win = make_window("popup", theme_name(), CARD_W)
+        self.timer = 0
+        self.alpha = 0.0
+        self.y = 0.0
+        self.target = 0.0
+        self.hover = False
+        ev = Gtk.EventBox()
+        ev.set_visible_window(False)
+        ev.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK | Gdk.EventMask.BUTTON_PRESS_MASK)
+        ev.connect("enter-notify-event", self.on_enter)
+        ev.connect("leave-notify-event", self.on_leave)
+        ev.connect("button-press-event", self.on_click)
+        card = daemon.build_card(item, popup=self)
+        card.set_margin_start(OUT); card.set_margin_end(OUT); card.set_margin_top(OUT); card.set_margin_bottom(OUT)
+        ev.add(card)
+        self.win.add(ev)
+        set_input_region(self.win, card)
+        self.win.set_opacity(0)
+        self.win.show_all()
+        self.close_btn.set_opacity(0)
+        self.height = self.win.get_preferred_height_for_width(CARD_W + 2 * OUT)[1]
+
+    def start_timer(self, ms):
+        self.stop_timer()
+        self.timer = GLib.timeout_add(ms, self.on_timeout)
+
+    def stop_timer(self):
+        if self.timer:
+            GLib.source_remove(self.timer)
+            self.timer = 0
+
+    def on_timeout(self):
+        self.timer = 0
+        self.d.dismiss_popup(self, 1)
+        return False
+
+    def on_enter(self, _w, e):
+        if e.detail != Gdk.NotifyType.INFERIOR:
+            self.hover = True
+            self.stop_timer()
+            self.close_btn.set_opacity(1)
+
+    def on_leave(self, _w, e):
+        if e.detail != Gdk.NotifyType.INFERIOR:
+            self.hover = False
+            self.close_btn.set_opacity(0)
+            self.start_timer(2200)
+
+    def on_click(self, _w, e):
+        if e.button == 1:
+            self.d.activate(self.item, "default", self)
+        elif e.button == 3:
+            self.d.dismiss_popup(self, 2)
+        return True
+
+    def apply(self):
+        place(self.win, self.y)
+        self.win.set_opacity(self.alpha)
+
+
+class Daemon:
+    def __init__(self):
+        self.items = []
+        self.popups = []
+        self.live = {}            # id -> ação por id (notificações ainda não encerradas) para o sinal de fechamento
+        self.next_id = 1
+        self.conn = None
+        self.center = None
+        self.tick_id = 0
+        self.save_id = 0
+        self.pub_id = 0
+        self.load()
+        prov = Gtk.CssProvider()
+        prov.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+    # ------------------------------------------------------------------ histórico
+    def load(self):
+        try:
+            with open(HISTORY_FILE, encoding="utf-8") as fh:
+                self.items = [i for i in json.load(fh) if isinstance(i, dict) and "id" in i][:MAX_HISTORY]
+        except (OSError, ValueError):
+            self.items = []
+        self.next_id = max([i["id"] for i in self.items] + [0]) + 1
+        keep = {i.get("icon") for i in self.items} | {i.get("badge") for i in self.items}
+        try:
+            for name in os.listdir(CACHE):
+                if os.path.join(CACHE, name) not in keep:
+                    os.remove(os.path.join(CACHE, name))
+        except OSError:
+            pass
+
+    def save_soon(self):
+        if not self.save_id:
+            self.save_id = GLib.timeout_add(600, self._save)
+
+    def _save(self):
+        self.save_id = 0
+        try:
+            os.makedirs(DATA, exist_ok=True)
+            tmp = HISTORY_FILE + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(self.items[:MAX_HISTORY], fh, ensure_ascii=False)
+            os.replace(tmp, HISTORY_FILE)
+        except OSError:
+            pass
+        return False
+
+    def dnd(self):
+        try:
+            with open(DND_FILE, encoding="utf-8") as fh:
+                return fh.read().strip() == "on"
+        except OSError:
+            return False
+
+    def unread(self):
+        return sum(1 for i in self.items if not i.get("read"))
+
+    def publish(self):
+        """Atualiza o estado lido pelo `gvc-notify icon` e pede para a barra redesenhar o sino."""
+        if self.pub_id:
+            return
+        self.pub_id = GLib.timeout_add(80, self._publish)
+
+    def _publish(self):
+        self.pub_id = 0
+        try:
+            with open(STATE_FILE, "w", encoding="utf-8") as fh:
+                fh.write(f"{self.unread()} {1 if self.dnd() else 0}\n")
+        except OSError:
+            pass
+        try:
+            subprocess.Popen(["pkill", f"-{WAYBAR_SIGNAL}", "waybar"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            pass
+        if self.center:
+            self.center.refresh()
+        return False
+
+    def changed(self):
+        self.save_soon()
+        self.publish()
+
+    # ------------------------------------------------------------------ D-Bus
+    def own(self):
+        self.node = Gio.DBusNodeInfo.new_for_xml(XML)
+        Gio.bus_own_name(Gio.BusType.SESSION, "org.freedesktop.Notifications", Gio.BusNameOwnerFlags.NONE,
+                         self.on_bus, None, lambda *_a: Gtk.main_quit())
+
+    def on_bus(self, conn, _name):
+        self.conn = conn
+        for iface in self.node.interfaces:
+            path = "/org/freedesktop/Notifications" if iface.name == "org.freedesktop.Notifications" else "/org/gvc/Notifyd"
+            conn.register_object(path, iface, self.on_call, None, None)
+        Gio.bus_own_name_on_connection(conn, "org.gvc.Notifyd", Gio.BusNameOwnerFlags.NONE, None, None)
+        self.publish()
+
+    def emit(self, name, fmt, args):
+        if self.conn:
+            self.conn.emit_signal(None, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", name, GLib.Variant(fmt, args))
+
+    def on_call(self, _c, _sender, _path, iface, method, params, inv):
+        try:
+            if iface == "org.freedesktop.Notifications":
+                if method == "GetCapabilities":
+                    return inv.return_value(GLib.Variant("(as)", (["body", "body-markup", "actions", "icon-static", "sound", "x-kde-origin-name"],)))
+                if method == "GetServerInformation":
+                    return inv.return_value(GLib.Variant("(ssss)", ("GVC Notifications", "GVC OS", VERSION, "1.2")))
+                if method == "CloseNotification":
+                    nid = params.unpack()[0]
+                    for p in list(self.popups):
+                        if p.item["id"] == nid:
+                            self.dismiss_popup(p, 3)
+                    return inv.return_value(None)
+                if method == "Notify":
+                    return inv.return_value(GLib.Variant("(u)", (self.notify(*params.unpack()),)))
+            else:
+                a = params.unpack()
+                if method == "Toggle": self.get_center().toggle()
+                elif method == "Open": self.get_center().open()
+                elif method == "Close": self.get_center().close()
+                elif method == "ClearAll": self.clear_all()
+                elif method == "MarkAllRead": self.mark_all_read()
+                elif method == "SetDnd": self.set_dnd(a[0])
+                elif method == "Status":
+                    return inv.return_value(GLib.Variant("(s)", (json.dumps({"unread": self.unread(), "total": len(self.items), "dnd": self.dnd()}),)))
+                return inv.return_value(None)
+            inv.return_dbus_error("org.gvc.Notifyd.Error", f"método desconhecido: {method}")
+        except Exception as ex:  # nunca derruba o serviço por causa de um aplicativo mal-comportado
+            print("erro:", method, ex, file=sys.stderr)
+            inv.return_dbus_error("org.gvc.Notifyd.Error", str(ex))
+
+    # ------------------------------------------------------------------ nova notificação
+    def notify(self, app, rid, app_icon, summary, body, actions, hints, expire):
+        urgency = int(hints.get("urgency", 1) or 1)
+        desktop = str(hints.get("desktop-entry", "") or "")
+        origin = str(hints.get("x-kde-origin-name", "") or "")
+        sync = hints.get("x-canonical-private-synchronous") or hints.get("synchronous")
+        browser = browser_label(app, desktop)
+        site = site_name(origin) if origin else ""
+
+        main = None
+        for key in ("image-data", "image_data", "icon_data"):
+            if key in hints:
+                main = pixbuf_from_image_data(hints[key])
+                break
+        if main is None:
+            for key in ("image-path", "image_path"):
+                if hints.get(key):
+                    main = pixbuf_from_name(str(hints[key]))
+                    break
+        small = pixbuf_from_name(app_icon) or pixbuf_from_desktop(desktop)
+        if main is not None:
+            icon, badge = save_icon(main), (save_icon(small) if small is not None else "")
+        else:
+            icon, badge = (save_icon(small) if small is not None else ""), ""
+
+        existing = None
+        for it in self.items:
+            if (rid and it["id"] == rid) or (sync and it.get("sync") == str(sync) and it.get("app") == app):
+                existing = it
+                break
+        nid = existing["id"] if existing else self.next_id
+        if not existing:
+            self.next_id += 1
+        item = {"id": nid, "app": app or "Sistema", "site": site, "label": header_text(app, site, browser), "title": strip_markup(summary) or app,
+                "body": safe_markup(body, pango_ok), "icon": icon, "badge": badge, "ts": time.time(), "read": False, "urgency": urgency,
+                "actions": [[k, v] for k, v in parse_actions(actions)], "origin": origin, "sync": str(sync or ""), "expire": expire}
+        if existing:
+            self.items.remove(existing)
+        transient = bool(hints.get("transient", False))
+        if not transient:
+            self.items.insert(0, item)
+            del self.items[MAX_HISTORY:]
+        for p in list(self.popups):
+            if p.item["id"] == nid:
+                self.remove_popup(p)
+        if not self.dnd():
+            self.show_popup(item)
+            if not hints.get("suppress-sound"):
+                subprocess.Popen(["gvc-sound", "dialog-warning" if urgency >= 2 else "message-new-instant"],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        self.changed()
+        return nid
+
+    # ------------------------------------------------------------------ popups
+    def show_popup(self, item):
+        p = Popup(self, item)
+        self.popups.insert(0, p)
+        p.y = -18
+        p.start_timer(popup_ms(item["urgency"], item.get("expire", -1)))
+        while len(self.popups) > 4:
+            self.dismiss_popup(self.popups[-1], 1)
+        self.layout()
+        p.y = p.target - 18
+        self.ensure_tick()
+
+    def layout(self):
+        y = 0.0
+        for p in self.popups:
+            p.target = y
+            y += p.height - 2 * OUT + GAP
+        self.ensure_tick()
+
+    def ensure_tick(self):
+        if not self.tick_id:
+            self.tick_id = GLib.timeout_add(16, self.tick)
+
+    def tick(self):
+        busy = False
+        for p in self.popups:
+            d = p.target - p.y
+            if abs(d) > 0.6:
+                p.y += d * 0.3
+                busy = True
+            else:
+                p.y = p.target
+            if p.alpha < 1.0:
+                p.alpha = min(1.0, p.alpha + 0.13)
+                busy = True
+            p.apply()
+        if not busy:
+            self.tick_id = 0
+        return busy
+
+    def remove_popup(self, p):
+        p.stop_timer()
+        if p in self.popups:
+            self.popups.remove(p)
+        p.win.destroy()
+        self.layout()
+
+    def dismiss_popup(self, p, reason):
+        if p not in self.popups:
+            return
+        self.remove_popup(p)
+        self.emit("NotificationClosed", "(uu)", (p.item["id"], reason))
+
+    def activate(self, item, key, popup=None):
+        item["read"] = True
+        if any(k == key for k, _v in item.get("actions", [])):
+            self.emit("ActionInvoked", "(us)", (item["id"], key))
+        if popup:
+            self.dismiss_popup(popup, 2)
+        self.changed()
+
+    # ------------------------------------------------------------------ ações da central
+    def delete(self, item):
+        if item in self.items:
+            self.items.remove(item)
+        self.changed()
+
+    def clear_all(self):
+        self.items.clear()
+        for p in list(self.popups):
+            self.dismiss_popup(p, 2)
+        self.changed()
+
+    def mark_all_read(self):
+        for i in self.items:
+            i["read"] = True
+        self.changed()
+
+    def set_dnd(self, value):
+        cur = self.dnd()
+        new = (not cur) if value == "toggle" else value == "on"
+        try:
+            os.makedirs(CONF, exist_ok=True)
+            with open(DND_FILE, "w", encoding="utf-8") as fh:
+                fh.write("on\n" if new else "off\n")
+        except OSError:
+            pass
+        if new:
+            for p in list(self.popups):
+                self.remove_popup(p)
+        self.publish()
+
+    def open_origin(self, item):
+        host = item.get("origin", "")
+        if host and re.match(r"^[a-z0-9.-]+\.[a-z]{2,}$", host.lower()):
+            subprocess.Popen(["xdg-open", "https://" + host], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+    def get_center(self):
+        if self.center is None:
+            self.center = Center(self)
+        return self.center
+
+    # ------------------------------------------------------------------ cartão (popup e central)
+    def build_card(self, item, popup=None):
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=11)
+        row.get_style_context().add_class("card" if popup else "item")
+        if popup:
+            row.set_size_request(CARD_W, -1)
+        row.pack_start(IconArea(item), False, False, 0)
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        row.pack_start(col, True, True, 0)
+
+        top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        if not item.get("read") and not popup:
+            dot = Gtk.Label(label="●")
+            dot.get_style_context().add_class("dot")
+            top.pack_start(dot, False, False, 0)
+        top.pack_start(mk_label(f"{item['label']}  ·  {ago(item['ts'])}", "meta"), True, True, 0)
+        if popup:
+            btn = Gtk.Button(label="✕")
+            btn.get_style_context().add_class("ibtn")
+            btn.connect("clicked", lambda *_: self.dismiss_popup(popup, 2))
+            popup.close_btn = btn
+            top.pack_end(btn, False, False, 0)
+        else:
+            x = Gtk.Button(label="✕")
+            x.set_tooltip_text("Apagar")
+            x.get_style_context().add_class("ibtn")
+            x.connect("clicked", lambda *_: self.delete(item))
+            top.pack_end(x, False, False, 0)
+            if not item.get("read"):
+                ok = Gtk.Button(label="✓")
+                ok.set_tooltip_text("Marcar como lida")
+                ok.get_style_context().add_class("ibtn")
+                ok.connect("clicked", lambda *_: (item.__setitem__("read", True), self.changed()))
+                top.pack_end(ok, False, False, 0)
+        col.pack_start(top, False, False, 0)
+        col.pack_start(mk_label(item["title"], "ntitle"), False, False, 0)
+        if item["body"]:
+            col.pack_start(mk_label(item["body"], "nbody", lines=3 if popup else 4, markup=True), False, False, 0)
+        if popup:
+            btns = [(k, v) for k, v in item.get("actions", []) if k not in ("default", "settings", "close", "inline-reply")]
+            if btns:
+                ar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+                for k, v in btns[:3]:
+                    b = Gtk.Button(label=v)
+                    b.get_style_context().add_class("act")
+                    b.connect("clicked", lambda _b, key=k: self.activate(item, key, popup))
+                    ar.pack_start(b, False, False, 0)
+                col.pack_start(ar, False, False, 0)
+        return row
+
+
+class Center:
+    """Central de notificações: histórico com marcar como lida, apagar uma e limpar tudo."""
+
+    def __init__(self, daemon):
+        self.d, self.win, self.opened = daemon, None, 0.0
+
+    def toggle(self):
+        self.close() if self.win else self.open()
+
+    def close(self):
+        if self.win:
+            self.win.destroy()
+            self.win = None
+
+    def open(self):
+        if self.win:
+            return
+        self.opened = time.monotonic()
+        self.win = make_window("panel", theme_name(), CARD_W + 28)
+        self.win.connect("key-press-event", lambda _w, e: self.close() if e.keyval == Gdk.KEY_Escape else None)
+        self.win.connect("focus-out-event", self.on_focus_out)
+        self.win.connect("destroy", lambda *_: setattr(self, "win", None))
+        self.build()
+        place(self.win, 0)
+        self.win.show_all()
+        self.win.present()
+
+    def on_focus_out(self, *_a):
+        if time.monotonic() - self.opened > 0.5:
+            GLib.timeout_add(120, lambda: (self.close(), False)[1])
+
+    def refresh(self):
+        if self.win:
+            self.build()
+            self.win.show_all()
+
+    def build(self):
+        for child in self.win.get_children():
+            self.win.remove(child)
+        d = self.d
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        card.get_style_context().add_class("card")
+        card.set_margin_start(OUT); card.set_margin_end(OUT); card.set_margin_top(OUT); card.set_margin_bottom(OUT)
+
+        head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        head.pack_start(mk_label("Notificações", "head"), True, True, 0)
+        dnd = Gtk.Button(label="Não perturbe")
+        dnd.get_style_context().add_class("pill")
+        if d.dnd():
+            dnd.get_style_context().add_class("on")
+        dnd.connect("clicked", lambda *_: d.set_dnd("toggle"))
+        head.pack_end(dnd, False, False, 0)
+        card.pack_start(head, False, False, 0)
+
+        bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        b1 = Gtk.Button(label="Marcar todas como lidas")
+        b2 = Gtk.Button(label="Limpar tudo")
+        for b in (b1, b2):
+            b.get_style_context().add_class("pill")
+            bar.pack_start(b, False, False, 0)
+        b1.connect("clicked", lambda *_: d.mark_all_read())
+        b2.connect("clicked", lambda *_: d.clear_all())
+        card.pack_start(bar, False, False, 0)
+
+        lst = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        if not d.items:
+            lst.pack_start(mk_label("Nenhuma notificação", "empty"), False, False, 0)
+            lst.get_children()[0].set_xalign(0.5)
+        last = None
+        for it in d.items:
+            lab = day_label(it["ts"])
+            if lab != last:
+                lst.pack_start(mk_label(lab, "day"), False, False, 0)
+                last = lab
+            ev = Gtk.EventBox()
+            ev.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+            ev.add(d.build_card(it))
+            ev.connect("button-press-event", lambda _w, e, item=it: self.on_item(e, item))
+            lst.pack_start(ev, False, False, 0)
+        lst.set_size_request(CARD_W - 4, -1)   # largura fixa: a altura natural da lista é calculada com ela
+        sc = Gtk.ScrolledWindow()
+        sc.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        sc.set_propagate_natural_height(True)
+        try:
+            maxh = int(Gdk.Display.get_default().get_monitor(0).get_geometry().height * 0.72) - 140
+        except (AttributeError, TypeError):
+            maxh = 520
+        sc.set_max_content_height(max(260, maxh))
+        sc.add(lst)
+        card.pack_start(sc, True, True, 0)
+        self.win.add(card)
+        set_input_region(self.win, card)
+
+    def on_item(self, e, item):
+        if e.button == 1 and not item.get("read"):
+            item["read"] = True
+            self.d.changed()
+        elif e.button == 1:
+            self.d.open_origin(item)
+        return False
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    d = Daemon()
+    d.own()
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

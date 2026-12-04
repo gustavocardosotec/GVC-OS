@@ -4,6 +4,5 @@
   "icon": "icon.png",
   "exec": "python3 main.py",
   "category": "Utilitários",
-  "description": "Histórico da área de transferência com busca e favoritos",
-  "version": "2.0"
+  "description": "Histórico da área de transferência com busca e favoritos"
 }

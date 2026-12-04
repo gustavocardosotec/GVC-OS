@@ -25,7 +25,7 @@ SOURCE="$(cd "$SOURCE" && pwd)"
 for required in build/build.sh tools/gvc-dock tools/gvc-desktop-setup tools/gvc-work-setup tools/gvc-songs tools/gvc-theme \
     tools/gvc-app tools/gvc-apps-setup tools/gvc-wallpaper tools/gvc-settings \
     tools/gvc-battery tools/gvc-templates tools/gvc-welcome \
-    config/skel/.profile config/labwc/rc.xml config/labwc/environment config/labwc/autostart \
+    config/gvc-layout.conf config/skel/.profile config/skel/.config/chrome-flags.conf config/sudoers.d/gvc-os config/labwc/rc.xml config/labwc/environment config/labwc/autostart \
     config/waybar/config.template.jsonc config/waybar/style.css \
     config/skel/.config/pcmanfm/gvc-explorer/pcmanfm.conf \
     config/skel/.config/pcmanfm/gvc-explorer/desktop-items-0.conf \
@@ -36,7 +36,7 @@ for required in build/build.sh tools/gvc-dock tools/gvc-desktop-setup tools/gvc-
     config/themes/labwc-dark.themerc config/themes/labwc-light.themerc \
     config/applications/gvc-songs.desktop apps/gvc-work/gvc_common.py apps/gvc-work/gvc_songs.py \
     apps/gvc-settings/main.py apps/gvc-files/app.json apps/gvc-files/main.py apps/version.json \
-    tools/gvc-sound tools/gvc-sound-watch tools/gvc-volumectl assets/sounds/gvc/index.theme assets/sounds/gvc/stereo/desktop-login.ogg \
+    tools/gvc-sound tools/gvc-sound-watch tools/gvc-volumectl tools/gvc-notifyd tools/gvc-notify config/dbus/org.freedesktop.Notifications.service assets/sounds/gvc/index.theme assets/sounds/gvc/stereo/desktop-login.ogg \
     assets/icons/apps/GVC_Songs.png assets/icons/GVC/index.theme assets/work/GVC_Songs.png; do
   [ -f "$SOURCE/$required" ] || { echo "Checkout GVC OS inválido: falta $required" >&2; exit 1; }
 done
@@ -50,7 +50,7 @@ for size in 48 64 128 256 512; do
 done
 missing_packages=()
 for package in python3-gst-1.0 gir1.2-gstreamer-1.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
-    python3-tk python3-pil python3-cryptography python3-qrcode rsync alsa-utils ffmpeg mpv \
+    python3-tk python3-pil python3-cryptography python3-qrcode appstream rsync dmidecode alsa-utils ffmpeg mpv \
     7zip unrar-free xdotool xclip feh sane-utils ufw bluez lxqt-policykit \
     nm-connection-editor cups system-config-printer ipp-usb avahi-daemon swaylock swayidle; do
   status="$(dpkg-query -W -f='${db:Status-Abbrev}' "$package" 2>/dev/null || true)"
@@ -80,6 +80,10 @@ backup_if_changed() {
 echo "Aplicando fontes de $SOURCE"
 backup_if_changed "$SOURCE/config/skel/.profile" "$REAL_HOME/.profile" ".profile"
 install -m 644 "$SOURCE/config/skel/.profile" "$REAL_HOME/.profile"
+install -D -m 644 "$SOURCE/config/skel/.config/chrome-flags.conf" "$REAL_HOME/.config/chrome-flags.conf"
+install -D -m 644 "$SOURCE/config/gvc-layout.conf" /usr/share/gvc-os/layout.conf
+install -D -m 440 "$SOURCE/config/sudoers.d/gvc-os" /etc/sudoers.d/gvc-os
+visudo -cf /etc/sudoers.d/gvc-os
 for rel in rc.xml environment autostart; do
   target="$REAL_HOME/.config/labwc/$rel"
   backup_if_changed "$SOURCE/config/labwc/$rel" "$target" ".config/labwc/$rel"
@@ -107,9 +111,8 @@ install -d /usr/share/gvc-os/themes /usr/share/gvc-os/icons/apps /usr/share/icon
 cp -a "$SOURCE/config/themes/." /usr/share/gvc-os/themes/
 install -d /usr/share/sounds/gvc
 cp -a "$SOURCE/assets/sounds/gvc/." /usr/share/sounds/gvc/
-if [ -f "$SOURCE/config/skel/.config/mako/config" ] && [ ! -e "$REAL_HOME/.config/mako/config" ]; then
-  install -D -o "$REAL_USER" -g "$(id -gn "$REAL_USER")" -m 644 "$SOURCE/config/skel/.config/mako/config" "$REAL_HOME/.config/mako/config"
-fi
+install -d /usr/share/dbus-1/services
+install -m 644 "$SOURCE"/config/dbus/*.service /usr/share/dbus-1/services/
 find "$SOURCE/assets/icons" -maxdepth 1 -type f -name '*.png' -exec install -m 644 {} /usr/share/gvc-os/icons/ \;
 cp -a "$SOURCE/assets/icons/apps/." /usr/share/gvc-os/icons/apps/
 cp -a "$SOURCE/assets/icons/hicolor/." /usr/share/icons/hicolor/

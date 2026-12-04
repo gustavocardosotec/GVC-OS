@@ -11,6 +11,8 @@ import urllib.request
 from tkinter import ttk
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from gvc_version import user_agent
 import gvc_theme as T
 from gvc_theme import C
 
@@ -33,7 +35,7 @@ DIAS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
 
 
 def get_json(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "GVC-OS-Clima/2.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": user_agent("GVC-OS-Clima")})
     with urllib.request.urlopen(req, timeout=12) as r:
         return json.load(r)
 

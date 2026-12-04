@@ -5,7 +5,9 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ISO="$ROOT_DIR/out/gvc-os-v2.0-amd64.iso"
+# Sempre acompanha a versão central declarada em apps/version.json.
+GVC_VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["version"])' "$ROOT_DIR/apps/version.json")"
+ISO="$ROOT_DIR/out/gvc-os-v${GVC_VERSION}-amd64.iso"
 
 command -v qemu-system-x86_64 >/dev/null 2>&1 || { echo "ERRO: instale o QEMU (sudo apt install qemu-system-x86)." >&2; exit 1; }
 [ -f "$ISO" ] || { echo "ERRO: ISO não encontrada: $ISO (rode: sudo ./build/build.sh)" >&2; exit 1; }

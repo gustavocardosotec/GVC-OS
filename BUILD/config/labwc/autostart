@@ -30,15 +30,13 @@ if command -v lxqt-policykit-agent >/dev/null 2>&1; then
   lxqt-policykit-agent >/dev/null 2>&1 &
 fi
 
-# Sons do sistema: o som de login toca já (espera o PipeWire subir) e o monitor cuida de USB, carregador,
-# bateria fraca e rede. Desligue tudo com `gvc-sound off`.
-gvc-sound desktop-login >/dev/null 2>&1 &
+# Sons do sistema: --wait aguarda o servidor de áudio; o & libera a sessão sem criar um segundo
+# processo em segundo plano dentro de gvc-sound. O monitor cuida de USB, carregador, bateria e rede.
+setsid gvc-sound desktop-login --wait >>"$HOME/.cache/gvc-sound-login.log" 2>&1 </dev/null &
 setsid gvc-sound-watch >>"$HOME/.cache/gvc-sound.log" 2>&1 </dev/null &
 
-# Notificações (notify-send, aplicativos): o mako mostra o aviso e toca o som de mensagem nova.
-if command -v mako >/dev/null 2>&1; then
-  setsid mako >>"$HOME/.cache/gvc-mako.log" 2>&1 </dev/null &
-fi
+# Notificações (Chrome, aplicativos, notify-send): popup no canto + central com histórico no sino da barra.
+setsid gvc-notifyd >>"$HOME/.cache/gvc-notifyd.log" 2>&1 </dev/null &
 
 # Tela de boas-vindas sem senha. Enter/clique continua; após 8 segundos entra automaticamente.
 # As barras iniciam depois da tela de boas-vindas para não cobri-la.

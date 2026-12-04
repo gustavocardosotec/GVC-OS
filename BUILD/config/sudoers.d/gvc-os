@@ -1,0 +1,5 @@
+# GVC OS instalado: consulta e controle explícito do UFW para usuários administradores.
+%sudo ALL=(root) NOPASSWD: /usr/sbin/ufw status, /usr/sbin/ufw --force enable, /usr/sbin/ufw disable
+%sudo ALL=(root) NOPASSWD: /sbin/ufw status, /sbin/ufw --force enable, /sbin/ufw disable
+%sudo ALL=(root) NOPASSWD: /usr/sbin/dmidecode -t memory
+%sudo ALL=(root) NOPASSWD: /sbin/dmidecode -t memory

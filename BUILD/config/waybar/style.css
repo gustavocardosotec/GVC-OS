@@ -4,20 +4,20 @@ window#waybar { background: transparent; color: #f4f6fb; }
 /* ---- Barra superior (estilo macOS) ---- */
 window#waybar.menubar { background: rgba(8,12,20,.55); border-bottom: 1px solid rgba(255,255,255,.16); }
 window#waybar.menubar #window { font-weight: 700; padding: 0 12px 0 6px; color: #f4f6fb; }
-window#waybar.menubar #image { padding: 0 8px; margin: 3px 0; border-radius: 7px; }
+window#waybar.menubar #image { padding: 0 6px; margin: 3px 0; border-radius: 7px; }
 window#waybar.menubar #custom-m-arquivo, window#waybar.menubar #custom-m-editar, window#waybar.menubar #custom-m-exibir,
 window#waybar.menubar #custom-m-ir, window#waybar.menubar #custom-m-janela, window#waybar.menubar #custom-m-ajuda { padding: 0 10px; margin: 3px 0; border-radius: 7px; color: #f4f6fb; font-weight: 500; }
 window#waybar.menubar #custom-m-arquivo:hover, window#waybar.menubar #custom-m-editar:hover, window#waybar.menubar #custom-m-exibir:hover,
 window#waybar.menubar #custom-m-ir:hover, window#waybar.menubar #custom-m-janela:hover, window#waybar.menubar #custom-m-ajuda:hover,
-window#waybar.menubar #image:hover, window#waybar.menubar #clock:hover { background: rgba(255,255,255,.14); }
-window#waybar.menubar #tray { padding: 0 8px; }
+window#waybar.menubar #image:hover, window#waybar.menubar #custom-clock:hover, #clock:hover { background: rgba(255,255,255,.14); }
+window#waybar.menubar #tray { padding: 0 6px; }
 window#waybar.menubar #custom-battery { padding: 0 8px 0 0; color: #f4f6fb; font-weight: 500; }
-window#waybar.menubar #clock { padding: 0 10px; margin: 3px 0; border-radius: 7px; font-weight: 500; color: #f4f6fb; }
+window#waybar.menubar #clock, #custom-clock { padding: 0 8px; margin: 3px 0; border-radius: 7px; font-weight: 500; color: #f4f6fb; }
 #custom-battery.warning { color: #f7c96b; } #custom-battery.critical { color: #ff8b84; }
 
 /* ---- Dock flutuante ---- */
 window#waybar.taskbar { background: transparent; }
-window#waybar.taskbar .modules-center { background: rgba(40,44,58,.50); border: 1px solid rgba(255,255,255,.16); border-radius: 26px; padding: 4px 10px; margin-bottom: 8px; box-shadow: 0 18px 50px rgba(0,0,0,.40), inset 0 1px 0 rgba(255,255,255,.14); }
+window#waybar.taskbar .modules-center { background: rgba(40,44,58,.50); border: 1px solid rgba(255,255,255,.16); border-radius: 26px; padding: 4px 10px; margin-bottom: __DOCK_MARGIN__px; box-shadow: 0 18px 50px rgba(0,0,0,.40), inset 0 1px 0 rgba(255,255,255,.14); }
 window#waybar.taskbar #image { padding: 0 3px; margin: 2px 2px; border-radius: 16px; background: transparent; transition: background-color 180ms ease, margin 180ms ease; }
 window#waybar.taskbar #image:hover { background: rgba(255,255,255,.14); margin-top: 0; margin-bottom: 4px; }
 window#waybar.taskbar #custom-sep { border-left: 1px solid rgba(255,255,255,.16); margin: 12px 8px; min-width: 0; padding: 0; }

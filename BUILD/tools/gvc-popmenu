@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Menu compacto do GVC OS; substituto GTK3 do wofi --dmenu.
+Lê opções por stdin e escreve a opção escolhida em stdout. Suporta --prompt, --lines,
+--width, --height, --insensitive, --at-pointer e --above-pointer.
+"""
+import argparse, sys, gi
+
+gi.require_version('Gtk', '3.0')
+gi.require_version('Gdk', '3.0')
+from gi.repository import Gtk, Gdk, GLib
+try:
+    gi.require_version('GtkLayerShell', '0.1')
+    from gi.repository import GtkLayerShell
+except (ImportError, ValueError):
+    GtkLayerShell = None
+
+p=argparse.ArgumentParser(add_help=False)
+p.add_argument('--dmenu', action='store_true'); p.add_argument('--prompt', default='')
+p.add_argument('--lines', type=int, default=8); p.add_argument('--width', type=int, default=420)
+p.add_argument('--height', type=int, default=420); p.add_argument('--insensitive', action='store_true')
+p.add_argument('--at-pointer', action='store_true'); p.add_argument('--above-pointer', action='store_true')
+args,_=p.parse_known_args()
+items=[x.rstrip('\n') for x in sys.stdin if x.rstrip('\n')]
+selected=[]
+win=Gtk.Window(title=args.prompt or 'GVC OS')
+win.set_decorated(False); win.set_resizable(False); win.set_keep_above(True)
+win.set_default_size(args.width, min(args.height, max(100, min(args.lines, 12)*48+68)))
+win.set_type_hint(Gdk.WindowTypeHint.POPUP_MENU)
+css=Gtk.CssProvider(); css.load_from_data(b'''window { background: rgba(31,35,46,.97); color:#f4f6fb; border:1px solid rgba(255,255,255,.18); border-radius:15px; } .head { font-weight:600; padding:10px 14px 6px; } entry { margin:5px 9px; padding:8px 10px; border-radius:9px; } button { background:transparent; color:inherit; border:0; border-radius:9px; padding:9px 12px; margin:2px 6px; text-align:left; } button:hover { background:rgba(120,170,245,.22); } .muted { color:#aab5c8; font-size:11px; }''',-1)
+win.get_style_context().add_provider(css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+outer=Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3); win.add(outer)
+if args.prompt:
+    h=Gtk.Label(label=args.prompt, xalign=0); h.get_style_context().add_class('head'); outer.pack_start(h,False,False,0)
+entry=Gtk.SearchEntry(); entry.set_placeholder_text('Buscar…'); outer.pack_start(entry,False,False,0)
+sc=Gtk.ScrolledWindow(); sc.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC); sc.set_size_request(args.width-8,min(args.height-55,max(100,args.lines*44)))
+outer.pack_start(sc,True,True,4); box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=1); sc.add(box)
+buttons=[]
+button_values=[]
+def option_icon(value):
+    q=value.casefold()
+    rules=[(('desligar','reiniciar','suspender','energia'),'system-shutdown'),(('lixeira','esvaziar','excluir'),'user-trash'),(('configura','settings'),'preferences-system'),(('atualiz','update'),'system-software-update'),(('arquivo','pasta','documento'),'folder'),(('abrir','explorer'),'folder-open'),(('rede','wi-fi','internet'),'network-workgroup'),(('tela','monitor','duplicar','estender'),'video-display'),(('tema','aparência'),'preferences-desktop-theme'),(('cancelar','voltar'),'window-close')]
+    for words,icon in rules:
+        if any(w in q for w in words): return icon
+    return 'application-x-executable'
+def option_description(value):
+    q=value.casefold()
+    known={'desligar':'Encerrar o computador com segurança','reiniciar':'Fechar a sessão e iniciar novamente','suspender':'Colocar o computador em suspensão','abrir lixeira':'Ver os arquivos enviados à Lixeira','esvaziar lixeira':'Excluir permanentemente os itens da Lixeira','cancelar':'Fechar este menu sem fazer alterações','estender':'Usar os monitores como uma única área de trabalho','duplicar':'Mostrar a mesma imagem nas telas','somente tela 1':'Usar apenas o primeiro monitor','somente tela 2':'Usar apenas o segundo monitor'}
+    return known.get(q,'Executar esta opção no GVC OS')
+def choose(value):
+    selected.append(value); Gtk.main_quit()
+def populate(filter_text=''):
+    for child in box.get_children(): box.remove(child)
+    buttons.clear(); button_values.clear()
+    q=filter_text.casefold()
+    for value in items:
+        if q and q not in value.casefold(): continue
+        b=Gtk.Button(); b.set_relief(Gtk.ReliefStyle.NONE); b.set_halign(Gtk.Align.FILL)
+        row=Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL,spacing=12)
+        image=Gtk.Image.new_from_icon_name(option_icon(value),Gtk.IconSize.DIALOG); image.set_pixel_size(22); row.pack_start(image,False,False,0)
+        labels=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=2)
+        title=Gtk.Label(label=value,xalign=0); subtitle=Gtk.Label(label=option_description(value),xalign=0); subtitle.get_style_context().add_class('muted')
+        labels.pack_start(title,False,False,0); labels.pack_start(subtitle,False,False,0); row.pack_start(labels,True,True,0); b.add(row)
+        b.connect('clicked',lambda _b,v=value:choose(v)); box.pack_start(b,False,False,0); buttons.append(b); button_values.append(value)
+    box.show_all()
+    if buttons: buttons[0].grab_focus()
+populate()
+entry.connect('search-changed',lambda e:populate(e.get_text()))
+entry.connect('activate',lambda e: choose(button_values[0] if button_values else ''))
+win.connect('key-press-event',lambda _w,e: (Gtk.main_quit() if e.keyval==Gdk.KEY_Escape else False))
+win.connect('focus-out-event',lambda *_: (GLib.idle_add(Gtk.main_quit),False)[1])
+if args.at_pointer and GtkLayerShell is not None:
+    try:
+        if GtkLayerShell.is_supported():
+            GtkLayerShell.init_for_window(win); GtkLayerShell.set_namespace(win,'gvc-popmenu')
+            GtkLayerShell.set_layer(win,GtkLayerShell.Layer.TOP)
+            disp=Gdk.Display.get_default(); seat=disp.get_default_seat(); ptr=seat.get_pointer(); _screen,x,y=ptr.get_position()
+            try:
+                mon=disp.get_monitor_at_point(int(x),int(y))
+                if mon is not None:
+                    GtkLayerShell.set_monitor(win,mon)
+                    geo=mon.get_geometry(); x-=geo.x; y-=geo.y
+            except Exception: pass
+            GtkLayerShell.set_anchor(win,GtkLayerShell.Edge.TOP,True); GtkLayerShell.set_anchor(win,GtkLayerShell.Edge.LEFT,True)
+            GtkLayerShell.set_margin(win,GtkLayerShell.Edge.LEFT,max(4,int(x-args.width/2)))
+            GtkLayerShell.set_margin(win,GtkLayerShell.Edge.TOP,max(4,int(y-(min(args.height,max(100,min(args.lines,12)*44+68)) if args.above_pointer else 0)-12)))
+            GtkLayerShell.set_keyboard_mode(win,GtkLayerShell.KeyboardMode.EXCLUSIVE)
+    except Exception: pass
+win.show_all(); entry.grab_focus(); Gtk.main()
+if selected: print(selected[0])

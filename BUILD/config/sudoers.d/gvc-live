@@ -1,6 +1,6 @@
 # GVC OS - sessão live: o usuário gvc pode ajustar hora, energia e firewall.
 # gvc-work-setup: só install/remove com alvos exatos (sem curinga, sem argumentos extras como --no-deps).
-gvc ALL=(root) NOPASSWD: /usr/local/bin/gvc-set-password, /usr/sbin/ufw --force enable, /usr/sbin/ufw disable
+gvc ALL=(root) NOPASSWD: /usr/local/bin/gvc-set-password, /usr/sbin/ufw --force enable, /usr/sbin/ufw disable, /usr/sbin/ufw status
 gvc ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff, /usr/bin/systemctl reboot, /usr/bin/systemctl suspend, /usr/bin/systemctl restart systemd-timesyncd, /usr/bin/timedatectl set-timezone *, /usr/bin/timedatectl set-ntp *, /usr/bin/timedatectl set-time *, \
     /usr/local/bin/gvc-work-setup install docs, \
     /usr/local/bin/gvc-work-setup install sheets, \

@@ -4,6 +4,5 @@
   "icon": "icon.png",
   "exec": "python3 main.py",
   "category": "Produtividade",
-  "description": "Notas flutuantes e coloridas com salvamento automático",
-  "version": "2.0"
+  "description": "Notas flutuantes e coloridas com salvamento automático"
 }

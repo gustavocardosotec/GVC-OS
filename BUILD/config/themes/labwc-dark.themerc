@@ -25,3 +25,6 @@ window.active.button.max.unpressed.image.color: #febc2e
 window.inactive.button.max.unpressed.image.color: #febc2e
 window.active.button.iconify.unpressed.image.color: #28c840
 window.inactive.button.iconify.unpressed.image.color: #28c840
+# cantos arredondados nas janelas (labwc >= 0.8; versões antigas ignoram)
+corner-radius: 10
+window.corner-radius: 10

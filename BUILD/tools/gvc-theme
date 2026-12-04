@@ -18,7 +18,11 @@ if [ ! -d "$THEME_DIR" ]; then
   HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
   THEME_DIR="$HERE/config/themes"
 fi
+LAYOUT_FILE="/usr/share/gvc-os/layout.conf"
+DOCK_MARGIN=8
+[ ! -r "$LAYOUT_FILE" ] || source "$LAYOUT_FILE"
 install -m 644 "$THEME_DIR/waybar-$THEME.css" "$HOME/.config/waybar/style.css"
+sed -i "s/__DOCK_MARGIN__/${DOCK_MARGIN}/g" "$HOME/.config/waybar/style.css"
 install -m 644 "$THEME_DIR/wofi-$THEME.css" "$HOME/.config/wofi/style.css"
 install -m 644 "$THEME_DIR/gtk-$THEME.css" "$HOME/.config/gtk-3.0/gtk.css"
 install -m 644 "$THEME_DIR/foot-$THEME.ini" "$HOME/.config/foot/foot.ini"

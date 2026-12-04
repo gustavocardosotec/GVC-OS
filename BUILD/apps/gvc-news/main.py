@@ -14,6 +14,8 @@ from email.utils import parsedate_to_datetime
 from tkinter import ttk
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from gvc_version import user_agent
 import gvc_theme as T
 from gvc_theme import C
 
@@ -156,7 +158,7 @@ class News:
 
     def fetch(self, f):
         try:
-            req = urllib.request.Request(f["url"], headers={"User-Agent": "Mozilla/5.0 GVC-News/2.0"})
+            req = urllib.request.Request(f["url"], headers={"User-Agent": user_agent("Mozilla/5.0 GVC-News")})
             with urllib.request.urlopen(req, timeout=15) as r:
                 items = parse_feed(r.read())[:40]
             self.cache[f["url"]] = items

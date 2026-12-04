@@ -21,15 +21,15 @@ WORK_DIR="$ROOT_DIR/work"
 CHROOT_DIR="$WORK_DIR/chroot"
 STAGING_DIR="$WORK_DIR/staging"
 OUT_DIR="$ROOT_DIR/out"
-ISO_PATH="$OUT_DIR/gvc-os-v2.0-amd64.iso"
+# FONTE ÚNICA: toda versão do sistema deve vir de apps/version.json.
+GVC_PRODUCT_VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["version"])' "$ROOT_DIR/apps/version.json")"
+ISO_PATH="$OUT_DIR/gvc-os-v${GVC_PRODUCT_VERSION}-amd64.iso"
 
 DEBIAN_SUITE="${DEBIAN_SUITE:-trixie}"
 DEBIAN_MIRROR="${DEBIAN_MIRROR:-http://deb.debian.org/debian}"
 EXTRA_PACKAGES="${EXTRA_PACKAGES:-}"
 GVC_WORK_PREINSTALL="${GVC_WORK_PREINSTALL:-1}"
 GVC_FIRMWARE="${GVC_FIRMWARE:-1}"
-GVC_VERSION="2.0"
-GVC_PRODUCT_VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["version"])' "$ROOT_DIR/apps/version.json")"
 GVC_LIVE_USER="gvc"
 
 log()  { printf '\n\e[1;33m[GVC OS]\e[0m %s\n' "$*"; }
@@ -139,10 +139,10 @@ printf 'grub-pc grub-pc/install_devices_empty boolean true\ngrub-efi-amd64 grub-
 apt-get install -y --no-install-recommends \\
   linux-image-amd64 live-boot systemd-sysv dbus libpam-systemd systemd-timesyncd tzdata \\
   network-manager nm-connection-editor cups system-config-printer ipp-usb avahi-daemon swaylock swayidle pipewire pipewire-pulse wireplumber pavucontrol \\
-  labwc waybar foot wofi swaybg wlr-randr grim slurp wl-clipboard xkb-data dbus-user-session dbus-bin polkitd pkexec \\
+  labwc waybar foot wofi swaybg wlr-randr wl-mirror grim slurp wl-clipboard xkb-data dbus-user-session dbus-bin polkitd pkexec \\
   pcmanfm gvfs udisks2 libglib2.0-bin imv \\
   adwaita-icon-theme librsvg2-common shared-mime-info desktop-file-utils libgtk-3-bin gsettings-desktop-schemas xdg-utils \\
-  flatpak snapd libfuse2t64 alien fwupd \\
+  flatpak appstream snapd libfuse2t64 alien fwupd \\
   mesa-vulkan-drivers libgl1-mesa-dri \\
   calamares calamares-settings-debian grub-common grub-pc-bin grub-efi-amd64-bin efibootmgr os-prober \\
   dosfstools btrfs-progs cryptsetup xwayland x11-xserver-utils \\
@@ -151,7 +151,7 @@ apt-get install -y --no-install-recommends \\
   gir1.2-gstreamer-1.0 python3-gst-1.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good \\
   gir1.2-gtklayershell-0.1 python3-cairo python3-tk python3-pil python3-cryptography python3-qrcode \
   rsync alsa-utils ffmpeg mpv 7zip unrar-free xdotool xclip feh sane-utils ufw bluez lxqt-policykit brightnessctl brightness-udev libnotify-bin \
-  iproute2 iputils-ping pciutils usbutils kmod mako-notifier pulseaudio-utils $EXTRA_PACKAGES
+  iproute2 iputils-ping pciutils usbutils dmidecode kmod pulseaudio-utils $EXTRA_PACKAGES
 
 # Firmware e microcódigo de CPU para uma ampla faixa de hardware.
 if [ "$GVC_FIRMWARE" = "1" ]; then
@@ -272,6 +272,7 @@ stage_files() {
   cp "$ROOT_DIR/config/waybar/style.css" "$skel/.config/waybar/"
   install -d "$CHROOT_DIR/usr/share/gvc-os/waybar"
   cp "$ROOT_DIR/config/waybar/config.template.jsonc" "$CHROOT_DIR/usr/share/gvc-os/waybar/"
+  install -m 644 "$ROOT_DIR/config/gvc-layout.conf" "$CHROOT_DIR/usr/share/gvc-os/layout.conf"
   cp "$ROOT_DIR"/config/foot/*   "$skel/.config/foot/"
   cp "$ROOT_DIR"/config/wofi/*   "$skel/.config/wofi/"
   cp -a "$ROOT_DIR/config/skel/." "$skel/"
@@ -295,6 +296,9 @@ stage_files() {
   # Tema de sons do sistema (freedesktop sound theme "gvc"): login, notificação, lixeira, USB, bateria etc.
   install -d "$CHROOT_DIR/usr/share/sounds/gvc"
   cp -a "$ROOT_DIR/assets/sounds/gvc/." "$CHROOT_DIR/usr/share/sounds/gvc/"
+  # Serviço de notificações: o D-Bus ativa o gvc-notifyd sob demanda
+  install -d "$CHROOT_DIR/usr/share/dbus-1/services"
+  install -m 644 "$ROOT_DIR"/config/dbus/*.service "$CHROOT_DIR/usr/share/dbus-1/services/"
 
   # Entradas .desktop (aparecem no wofi --show drun)
   install -d "$CHROOT_DIR/usr/share/applications"
@@ -346,6 +350,8 @@ stage_files() {
   install -m 644 "$ROOT_DIR/config/calamares/settings.conf" "$CHROOT_DIR/etc/calamares/settings.conf"
   cp "$ROOT_DIR"/config/calamares/modules/*.conf "$CHROOT_DIR/etc/calamares/modules/"
   cp "$ROOT_DIR"/config/calamares/branding/gvc/* "$CHROOT_DIR/etc/calamares/branding/gvc/"
+  # O branding do instalador também deriva da fonte central de versão.
+  sed -i "s/@GVC_VERSION@/$GVC_PRODUCT_VERSION/g" "$CHROOT_DIR/etc/calamares/branding/gvc/branding.desc"
   install -m 644 "$ROOT_DIR/assets/logo/gvc-logo-512.png" \
     "$CHROOT_DIR/etc/calamares/branding/gvc/gvc-logo.png"
   install -m 644 "$ROOT_DIR/config/applications/gvc-install.desktop" \
@@ -357,15 +363,29 @@ stage_files() {
   install -m 644 "$ROOT_DIR/config/udev/90-gvc-leds.rules" "$CHROOT_DIR/etc/udev/rules.d/90-gvc-leds.rules"
   install -d -m 755 "$CHROOT_DIR/etc/sudoers.d"
   install -m 440 "$ROOT_DIR/config/sudoers.d/gvc-live" "$CHROOT_DIR/etc/sudoers.d/gvc-live"
+  install -m 440 "$ROOT_DIR/config/sudoers.d/gvc-os" "$CHROOT_DIR/etc/sudoers.d/gvc-os"
   chroot "$CHROOT_DIR" visudo -cf /etc/sudoers.d/gvc-live
+  chroot "$CHROOT_DIR" visudo -cf /etc/sudoers.d/gvc-os
+  # Política segura persistente: o serviço ativa as regras no primeiro boot do sistema instalado.
+  if [ -f "$CHROOT_DIR/etc/default/ufw" ]; then
+    sed -i 's/^DEFAULT_INPUT_POLICY=.*/DEFAULT_INPUT_POLICY="DROP"/' "$CHROOT_DIR/etc/default/ufw"
+    sed -i 's/^DEFAULT_FORWARD_POLICY=.*/DEFAULT_FORWARD_POLICY="DROP"/' "$CHROOT_DIR/etc/default/ufw"
+  fi
+  if [ -f "$CHROOT_DIR/etc/ufw/ufw.conf" ]; then
+    sed -i 's/^ENABLED=.*/ENABLED=yes/' "$CHROOT_DIR/etc/ufw/ufw.conf"
+  fi
+  chroot "$CHROOT_DIR" systemctl enable ufw.service >/dev/null 2>&1 || true
 }
 
 # --- Etapa 4b: catálogo de aplicativos e GVC Settings ----------------------------
 stage_apps() {
   log "Instalando aplicativos do catálogo e GVC Settings"
   DESTDIR="$CHROOT_DIR" bash "$ROOT_DIR/tools/gvc-apps-setup" install
-  install -d "$CHROOT_DIR/usr/lib/gvc-settings"
+  install -d "$CHROOT_DIR/usr/lib/gvc-settings" "$CHROOT_DIR/opt/gvc/apps"
   install -m 644 "$ROOT_DIR/apps/gvc-settings/main.py" "$CHROOT_DIR/usr/lib/gvc-settings/main.py"
+  install -m 644 "$ROOT_DIR/apps/gvc_version.py" "$CHROOT_DIR/usr/lib/gvc-settings/gvc_version.py"
+  install -m 644 "$ROOT_DIR/apps/gvc_version.py" "$CHROOT_DIR/opt/gvc/apps/gvc_version.py"
+  install -m 644 "$ROOT_DIR/apps/version.json" "$CHROOT_DIR/opt/gvc/apps/version.json"
   chroot "$CHROOT_DIR" update-desktop-database /usr/share/applications
   chroot "$CHROOT_DIR" gtk-update-icon-cache -q -f /usr/share/icons/hicolor || true
 }
@@ -387,6 +407,7 @@ stage_work() {
   chroot "$CHROOT_DIR" gtk-update-icon-cache -q -f /usr/share/icons/GVC || true
   # o usuário live pode instalar/remover apps do GVC WORK sem senha
   chroot "$CHROOT_DIR" visudo -cf /etc/sudoers.d/gvc-live
+  chroot "$CHROOT_DIR" visudo -cf /etc/sudoers.d/gvc-os
 }
 
 # Um kernel x86 válido tem a assinatura "HdrS" no offset 0x202. Sem ela o GRUB mostra

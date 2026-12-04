@@ -31,6 +31,7 @@
     <keybind key="W-v"><action name="Execute" command="gvc-app gvc-clipboard" /></keybind>
     <keybind key="W-l"><action name="Execute" command="gvc-lock-screen" /></keybind>
     <keybind key="W-r"><action name="Execute" command="wofi --show run --insensitive" /></keybind>
+    <keybind key="W-p"><action name="Execute" command="gvc-display quick-menu" /></keybind>
     <keybind key="C-S-Escape"><action name="Execute" command="gvc-app gvc-task-manager" /></keybind>
     <keybind key="C-A-t"><action name="Execute" command="gvc-comands" /></keybind>
     <keybind key="W-S-s"><action name="Execute" command="gvc-screenshot area" /></keybind>
@@ -43,6 +44,7 @@
     <keybind key="W-Down"><action name="SnapToEdge" direction="down" combine="yes" /></keybind>
     <keybind key="Print"><action name="Execute" command="gvc-app gvc-screenshot" /></keybind>
     <keybind key="S-Print"><action name="Execute" command="gvc-screenshot area" /></keybind>
+    <keybind key="W-n"><action name="Execute" command="gvc-notify toggle" /></keybind>
     <keybind key="XF86AudioRaiseVolume"><action name="Execute" command="gvc-volumectl up" /></keybind>
     <keybind key="XF86AudioLowerVolume"><action name="Execute" command="gvc-volumectl down" /></keybind>
     <keybind key="XF86AudioMute"><action name="Execute" command="gvc-volumectl mute" /></keybind>
@@ -55,25 +57,10 @@
   </keyboard>
 
   <windowRules>
-    <!-- Menu Iniciar: sem barra de título nem botões de janela. GTK3 não negocia decoração com o labwc,
-         então a regra do compositor é obrigatória (o app também usa set_decorated(False)). -->
-    <windowRule identifier="gvc-menu" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes">
-      <action name="ToggleFullscreen" />
-    </windowRule>
-    <windowRule title="Menu Iniciar" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes">
-      <action name="ToggleFullscreen" />
-    </windowRule>
 
     <windowRule identifier="gvc-volume" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes" />
+    <windowRule identifier="google-chrome*"><action name="ResizeTo" width="1100" height="720" /><action name="MoveToCenter" /></windowRule>
+    <windowRule identifier="Google-chrome*"><action name="ResizeTo" width="1100" height="720" /><action name="MoveToCenter" /></windowRule>
 
-    <!-- Chrome/Chromium: desenham a própria barra (abas + botões); o labwc não adiciona outra, então não há barra
-         duplicada. Cobre Wayland (app_id minúsculo) e XWayland (WM_CLASS com inicial maiúscula). O Chrome só
-         desenha a barra própria com browser.custom_chrome_frame=true; o gvc-windeco chrome garante isso a cada login. -->
-    <windowRule identifier="google-chrome*" serverDecoration="no" />
-    <windowRule identifier="Google-chrome*" serverDecoration="no" />
-    <windowRule identifier="chrome-*" serverDecoration="no" />
-    <windowRule identifier="Chrome-*" serverDecoration="no" />
-    <windowRule identifier="chromium*" serverDecoration="no" />
-    <windowRule identifier="Chromium*" serverDecoration="no" />
   </windowRules>
 </labwc_config>

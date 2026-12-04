@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# gvc-notify - controle das notificações do GVC OS (fala com o gvc-notifyd).
+#   gvc-notify toggle | open | close      abre/fecha a central de notificações
+#   gvc-notify clear | read               apaga tudo / marca tudo como lido
+#   gvc-notify dnd [on|off|toggle|status] modo Não perturbe (sem popup e sem som)
+#   gvc-notify status                     JSON: não lidas, total, dnd
+#   gvc-notify icon                       caminho do ícone do sino (usado pela barra)
+#   gvc-notify send "Título" "Texto"      notificação de teste
+set -u
+ICONS=/usr/share/gvc-os/icons; [ -d "$ICONS" ] || ICONS="$(dirname "$(readlink -f "$0")")/../assets/icons"
+STATE="${XDG_RUNTIME_DIR:-/tmp}/gvc-notify-state"
+DND="${XDG_CONFIG_HOME:-$HOME/.config}/gvc-os/dnd"
+call() { gdbus call --session --dest org.gvc.Notifyd --object-path /org/gvc/Notifyd --method "org.gvc.Notifyd.$1" "${@:2}" 2>/dev/null; }
+case "${1:-}" in
+  toggle) call Toggle >/dev/null ;;
+  open)   call Open >/dev/null ;;
+  close)  call Close >/dev/null ;;
+  clear)  call ClearAll >/dev/null ;;
+  read)   call MarkAllRead >/dev/null ;;
+  status) call Status | sed -E "s/^\('(.*)',\)$/\1/" ;;
+  dnd)
+    case "${2:-status}" in
+      on|off|toggle) call SetDnd "$2" >/dev/null ;;
+      status) [ "$(cat "$DND" 2>/dev/null)" = on ] && echo on || echo off ;;
+    esac ;;
+  icon)
+    read -r unread dnd < "$STATE" 2>/dev/null || { unread=0; dnd=0; }
+    if [ "${dnd:-0}" = 1 ]; then echo "$ICONS/bar-notifications-dnd.png"
+    elif [ "${unread:-0}" -gt 0 ] 2>/dev/null; then echo "$ICONS/bar-notifications-unread.png"
+    else echo "$ICONS/bar-notifications.png"; fi ;;
+  send)   notify-send "${2:-GVC OS}" "${3:-Notificação de teste}" ;;
+  *) sed -n 2,9p "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

@@ -5,7 +5,6 @@
   "exec": "python3 main.py",
   "category": "Utilitários",
   "description": "Compacte e extraia arquivos ZIP, TAR, 7Z e RAR",
-  "version": "2.0",
   "no_display": true,
   "mime_types": [
     "application/zip",

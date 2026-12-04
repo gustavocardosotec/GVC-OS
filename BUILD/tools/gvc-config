@@ -2,7 +2,7 @@
 # =============================================================================
 # gvc-config - Configurações do GVC OS
 # Tudo é lido ao vivo do sistema/hardware atual (nada fixo).
-#   gvc-config                 menu gráfico (wofi); em terminal, imprime o resumo
+#   gvc-config                 menu gráfico (GVC PopMenu GTK3); em terminal, imprime o resumo
 #   gvc-config time|hardware|os|audio|network   imprime a seção uma vez
 #   gvc-config --live <seção>  atualiza a cada 2 s (q sai)
 #   gvc-config --menu [time]   abre o menu gráfico
@@ -156,7 +156,7 @@ live_view() {
 }
 
 # --------------------------------- ações -------------------------------------
-menu() { wofi --dmenu --insensitive --prompt "$1" --width 560 --height 420 || true; }
+menu() { gvc-popmenu --dmenu --insensitive --prompt "$1" --width 560 --height 420 || true; }
 msg()  { printf '%s\nOK\n' "$1" | menu "GVC Settings" >/dev/null; }
 
 theme_current() {
@@ -202,7 +202,7 @@ tz_menu() {
 
 set_datetime() {
   local input parsed
-  input="$(printf '' | wofi --dmenu --prompt 'AAAA-MM-DD HH:MM' --width 600 --height 120 || true)"
+  input="$(printf '' | gvc-popmenu --dmenu --prompt 'AAAA-MM-DD HH:MM' --width 600 --height 120 || true)"
   [ -n "$input" ] || return 0
   if ! parsed="$(date -d "$input" '+%Y-%m-%d %H:%M:%S' 2>/dev/null)"; then
     msg "Formato inválido: $input"; return 0

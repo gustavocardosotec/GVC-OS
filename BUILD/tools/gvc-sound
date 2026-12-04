@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# gvc-sound - sons do sistema do GVC OS (2.0).
+# gvc-sound - sons do sistema do GVC OS.
 #
 # Uso:
 #   gvc-sound EVENTO [--wait]   toca o som do evento (ex.: desktop-login, bell, complete)
@@ -61,12 +61,19 @@ play_file() {
 
 # O servidor de áudio (PipeWire) pode ainda estar subindo no início da sessão: espera até ~6 s só para o login.
 wait_audio() {
-  local i
-  for i in $(seq 1 30); do
-    if command -v pactl >/dev/null 2>&1; then pactl info >/dev/null 2>&1 && return 0
-    elif command -v wpctl >/dev/null 2>&1; then wpctl status >/dev/null 2>&1 && return 0
-    else return 0; fi
-    sleep 0.2
+  local i has_probe=0
+  for i in $(seq 1 40); do
+    # Não escolha pactl OU wpctl: em algumas sessões os dois existem, mas só um servidor responde.
+    if command -v pactl >/dev/null 2>&1; then
+      has_probe=1
+      pactl info >/dev/null 2>&1 && return 0
+    fi
+    if command -v wpctl >/dev/null 2>&1; then
+      has_probe=1
+      wpctl status >/dev/null 2>&1 && return 0
+    fi
+    [ "$has_probe" -eq 1 ] || return 0
+    sleep 0.25
   done
   return 1
 }

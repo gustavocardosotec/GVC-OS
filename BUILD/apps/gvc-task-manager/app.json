@@ -4,6 +4,5 @@
   "icon": "icon.png",
   "exec": "python3 main.py",
   "category": "Sistema",
-  "description": "Gerenciador de processos do sistema",
-  "version": "2.0"
+  "description": "Gerenciador de processos do sistema"
 }

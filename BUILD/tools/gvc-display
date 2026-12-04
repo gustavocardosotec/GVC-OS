@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""gvc-display - telas e monitores do GVC OS (2.0).
+"""gvc-display - telas e monitores do GVC OS.
 
   gvc-display list              JSON com as saídas de vídeo lidas ao vivo do compositor (wlr-randr)
   gvc-display apply [arquivo]   aplica um layout (JSON) de uma vez; sem arquivo usa o layout salvo
@@ -16,6 +16,7 @@ Nada é fixo: nomes, modos e posições vêm do hardware ligado no momento.
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 
@@ -189,6 +190,82 @@ def current_as_layout():
     return layout
 
 
+def set_mode(mode, target=None):
+    outputs = read_outputs()
+    if not outputs:
+        return False, "Nenhuma tela conectada foi encontrada."
+    if mode == "mirror" and len(outputs) < 2:
+        return False, "Conecte pelo menos duas telas para duplicar a imagem."
+    layout = current_as_layout()
+    names = [o["name"] for o in outputs]
+    primary = layout.get("primary") if layout.get("primary") in names else names[0]
+    if mode == "extend":
+        x = 0
+        ordered = [next(o for o in outputs if o["name"] == primary)] + [o for o in outputs if o["name"] != primary]
+        for out in ordered:
+            cfg = layout["outputs"][out["name"]]
+            cfg.update(enabled=True, x=x, y=0)
+            w, _h = logical_size({**out, **cfg})
+            x += w
+    elif mode == "mirror":
+        common = None
+        for out in outputs:
+            modes = {m["value"] for m in out.get("modes", [])}
+            common = modes if common is None else common & modes
+        if not common:
+            return False, "As telas não possuem uma resolução comum. Escolha Estender ou conecte telas com modo compatível."
+        def score(value):
+            m = re.match(r"(\d+)x(\d+)@([\d.]+)", value)
+            return (int(m.group(1))*int(m.group(2)), float(m.group(3))) if m else (0,0)
+        chosen = max(common, key=score)
+        for out in outputs:
+            cfg = layout["outputs"][out["name"]]
+            cfg.update(enabled=out["name"] in names, mode=chosen, x=0, y=0, scale=1.0)
+    elif mode == "only":
+        target = target or primary
+        if target not in {o["name"] for o in outputs}:
+            return False, "A saída selecionada não está conectada."
+        for out in outputs:
+            layout["outputs"][out["name"]]["enabled"] = out["name"] == target
+            if out["name"] == target:
+                layout["outputs"][out["name"]].update(x=0, y=0)
+        layout["primary"] = target
+    else:
+        return False, "Modo inválido. Use extend, mirror ou only."
+    layout["mode"] = mode
+    ok, message = apply_layout(layout)
+    if ok:
+        save_layout(layout)
+        try:
+            for pid in subprocess.run(["pgrep", "-f", "[g]vc-desktop"], capture_output=True, text=True, timeout=2).stdout.split():
+                os.kill(int(pid), signal.SIGUSR1)  # atualiza vistas e saídas da área de trabalho
+        except Exception: pass
+        return True, {"extend":"Modo Estender aplicado.","mirror":"Modo Duplicar aplicado.","only":"Somente a tela selecionada está ativa."}[mode]
+    return False, message
+
+
+def quick_menu():
+    import shutil
+    if not shutil.which("gvc-popmenu"):
+        return 1
+    choices = "Estender\nDuplicar\nSomente tela 1\nSomente tela 2\n"
+    result = subprocess.run(["gvc-popmenu", "--dmenu", "--prompt", "Modo de exibição", "--lines", "4"],
+                            input=choices, capture_output=True, text=True)
+    choice = result.stdout.strip()
+    if not choice:
+        return 0
+    outputs = read_outputs()
+    if choice == "Estender": mode, target = "extend", None
+    elif choice == "Duplicar": mode, target = "mirror", None
+    elif choice == "Somente tela 1": mode, target = "only", outputs[0]["name"] if outputs else None
+    else: mode, target = "only", outputs[1]["name"] if len(outputs)>1 else None
+    ok, msg = set_mode(mode, target)
+    if shutil.which("notify-send"):
+        subprocess.run(["notify-send", "Telas", msg], check=False)
+    if not ok: print(msg, file=sys.stderr)
+    return 0 if ok else 1
+
+
 # ------------------------------------------------------------------ identificar
 def maybe_preload():
     """gtk-layer-shell precisa ser carregado antes da libwayland-client (LD_PRELOAD no Python)."""
@@ -321,6 +398,14 @@ def main(argv):
         if not ok:
             print(msg, file=sys.stderr)
         return 0
+    if cmd == "mode":
+        if len(argv) < 3:
+            print("Uso: gvc-display mode extend|mirror|only [SAIDA]", file=sys.stderr); return 2
+        ok, msg = set_mode(argv[2], argv[3] if len(argv)>3 else None)
+        if not ok: print(msg, file=sys.stderr)
+        return 0 if ok else 1
+    if cmd == "quick-menu":
+        return quick_menu()
     if cmd == "identify":
         only = int(argv[2]) if len(argv) > 2 and argv[2].isdigit() else None
         return identify(only)
