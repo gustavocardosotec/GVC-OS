@@ -14,7 +14,10 @@
 #   gvc-dock remove     escolhe um aplicativo fixado para remover
 #   gvc-dock list       mostra os apps fixados
 #   gvc-dock reset      volta aos apps fixados padrão
+#   gvc-dock names      mostra os nomes de apps usados na barra superior
+#   gvc-dock name ID "Nome"  define o nome de um app na barra superior (ID = o identificador da janela)
 # Lista de fixados: ~/.config/gvc-os/pinned.list (um ID .desktop por linha)
+# Nomes extras da barra superior: ~/.config/gvc-os/app-names.list (linhas ID=Nome)
 # =============================================================================
 set -euo pipefail
 
@@ -107,6 +110,74 @@ resolve_icon() {
   printf '%s' "$ICON_DIR/apps.png"
 }
 
+# Nomes dos apps na barra superior: o identificador da janela (ex.: google-chrome) vira o Name= do .desktop.
+# Fontes, da menos para a mais prioritária: padrões embutidos, .desktop instalados (id e StartupWMClass),
+# app.json dos apps GVC e ~/.config/gvc-os/app-names.list (linhas ID=Nome).
+app_rewrite() {
+  GVC_APP_DIRS="$(printf '%s\n' "${APP_DIRS[@]}")" GVC_NAMES_FILE="$CONF_DIR/app-names.list" \
+  GVC_APPS_ROOTS="${GVC_APP_ROOT:-/opt/gvc/apps}" python3 - <<'PY'
+import glob, json, os
+dirs = [d for d in os.environ["GVC_APP_DIRS"].splitlines() if d]
+names = {}   # identificador (minúsculo) -> nome
+
+def put(key, name):
+    key = (key or "").strip(); name = (name or "").strip()
+    if key and name:
+        names[key.lower()] = (key, name)
+
+for d in dirs:
+    for f in sorted(glob.glob(os.path.join(d, "*.desktop"))):
+        name = wm = ""
+        try:
+            with open(f, encoding="utf-8", errors="ignore") as h:
+                for line in h:
+                    if line.startswith("[") and not line.startswith("[Desktop Entry]"): break
+                    if line.startswith("Name=") and not name: name = line[5:].strip()
+                    elif line.startswith("StartupWMClass="): wm = line.split("=", 1)[1].strip()
+        except OSError:
+            continue
+        put(os.path.basename(f)[:-8], name)
+        put(wm, name)
+for root in os.environ["GVC_APPS_ROOTS"].split(":"):
+    for f in glob.glob(os.path.join(root, "gvc-*", "app.json")):
+        try:
+            with open(f, encoding="utf-8") as h: j = json.load(h)
+            put(j.get("id"), j.get("name"))
+        except Exception:
+            pass
+# padrões embutidos (valem mais que o .desktop genérico, ex.: pcmanfm -> GVC Explorer)
+for k, v in (("foot", "GVC COMANDS"), ("footclient", "GVC COMANDS"), ("pcmanfm", "GVC Explorer"),
+             ("google-chrome", "Google Chrome"), ("google-chrome-stable", "Google Chrome"),
+             ("chromium", "Chromium"), ("tk", "GVC OS")):
+    put(k, v)
+try:
+    with open(os.environ["GVC_NAMES_FILE"], encoding="utf-8") as h:
+        for line in h:
+            line = line.split("#", 1)[0]
+            if "=" in line:
+                k, v = line.split("=", 1); put(k, v)
+except OSError:
+    pass
+
+def rx(key):
+    # Tk/X11 muda a inicial para maiúscula e o id do .desktop pode ter caixa mista (org.gnome.Calculator):
+    # cada letra aceita as duas caixas, porque a regex do Waybar diferencia maiúsculas de minúsculas.
+    out = ""
+    for c in key:
+        if c in ".^$*+?()[]{}|\\/": out += "\\" + c
+        elif c.isalpha(): out += "[" + c.upper() + c.lower() + "]"
+        else: out += c
+    return out
+
+rules = {"^$": "GVC OS",
+         "^[Gg]oogle-chrome.*$": "Google Chrome", "^[Cc]hrome-.*$": "Google Chrome",
+         "^[Cc]hromium.*$": "Chromium"}
+for _, (key, name) in sorted(names.items()):
+    rules.setdefault("^" + rx(key) + "$", name)
+print(", ".join(json.dumps(k, ensure_ascii=False) + ": " + json.dumps(v, ensure_ascii=False) for k, v in rules.items()))
+PY
+}
+
 json_quote() {
   python3 - "$1" <<'PY'
 import json
@@ -124,7 +195,9 @@ generate_config() {
   ensure_pinned
   mkdir -p "$(dirname "$BAR_CONF")"
   [ -r "$TEMPLATE" ] || { echo "Template da Waybar não encontrado: $TEMPLATE" >&2; exit 1; }
-  local names="" defs="" ignores='"gvc-menu"' i=0 id f icon icon_json name_json line start_icon start_json tmp_conf
+  shopt -u patsub_replacement 2>/dev/null || true   # bash 5.2: "&" no texto substituído não pode ser especial
+  local names="" defs="" ignores='"gvc-menu"' i=0 id f icon icon_json name_json line start_icon start_json tmp_conf rewrite_json
+  rewrite_json="$(app_rewrite)"
   while IFS= read -r id || [ -n "$id" ]; do
     id="${id%%#*}"; id="${id//[[:space:]]/}"
     [ -n "$id" ] || continue
@@ -151,6 +224,7 @@ generate_config() {
         line="${line//__PIN_NAMES__/$names}"
         line="${line//__START_ICON__/$start_json}"
         line="${line//__IGNORE_LIST__/$ignores}"
+        line="${line//__APP_REWRITE__/$rewrite_json}"
         printf '%s\n' "$line"
         ;;
     esac
@@ -387,6 +461,19 @@ cmd_reset() {
   cmd_apply
 }
 
+cmd_names() {
+  app_rewrite | python3 -c 'import sys,json; d=json.loads("{"+sys.stdin.read()+"}"); [print(f"{k:42} -> {v}") for k,v in d.items()]'
+}
+
+cmd_name() {
+  local id="${1:-}" nome="${2:-}"
+  [[ "$id" =~ ^[A-Za-z0-9._@+-]+$ ]] && [ -n "$nome" ] || { echo "Uso: gvc-dock name ID \"Nome\"  (ID = identificador da janela, ex.: org.gnome.Calculator)" >&2; return 2; }
+  mkdir -p "$CONF_DIR"
+  { [ -f "$CONF_DIR/app-names.list" ] && grep -viE "^${id//./\\.}[[:space:]]*=" "$CONF_DIR/app-names.list"; printf '%s=%s\n' "$id" "$nome"; } > "$CONF_DIR/app-names.list.tmp" || true
+  mv -f "$CONF_DIR/app-names.list.tmp" "$CONF_DIR/app-names.list"
+  cmd_apply
+}
+
 cmd_menu() {
   local c
   c="$(printf '%s\n' "Fixar aplicativo na barra de tarefas" "Desafixar aplicativo" "Restaurar padrão" "Voltar" | wofi_pick 'Barra de tarefas')"
@@ -413,5 +500,7 @@ case "${1:-}" in
   remove) cmd_remove ;;
   list)   cmd_list ;;
   reset)  cmd_reset ;;
-  *) sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  names)  cmd_names ;;
+  name)   cmd_name "${2:-}" "${3:-}" ;;
+  *) sed -n '3,21p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

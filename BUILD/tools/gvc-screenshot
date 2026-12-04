@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Captura de tela (Wayland). Uso: gvc-screenshot [full|area|menu]
+# Captura de tela (Wayland). Uso: gvc-screenshot [full|area|window|menu]
 # Sem opção, o aplicativo oferece tela inteira, janela ou área selecionada.
 set -euo pipefail
 case "${1:-menu}" in
@@ -11,8 +11,23 @@ mkdir -p "$dir"
 file="$dir/captura-$(date +%Y%m%d-%H%M%S).png"
 case "${1:-full}" in
   area) geom="$(slurp)" || exit 0; grim -g "$geom" "$file" ;;
+  window)
+    # Só janelas de app X11 informam a geometria (xdotool). Nas demais, pede para selecionar a área.
+    geom=""
+    if command -v xdotool >/dev/null 2>&1; then
+      eval "$(xdotool getactivewindow getwindowgeometry --shell 2>/dev/null || true)"
+      if [ "${WIDTH:-0}" -gt 1 ] && [ "${HEIGHT:-0}" -gt 1 ]; then
+        x=$(( ${X:-0} < 0 ? 0 : ${X:-0} )); y=$(( ${Y:-0} < 0 ? 0 : ${Y:-0} )); geom="$x,$y ${WIDTH}x${HEIGHT}"
+      fi
+    fi
+    if [ -z "$geom" ]; then
+      notify-send "Captura de janela" "Esta janela não permite captura automática. Selecione a área dela com o mouse." 2>/dev/null || true
+      geom="$(slurp)" || exit 0
+    fi
+    grim -g "$geom" "$file" ;;
   full) grim "$file" ;;
-  *) echo "Uso: gvc-screenshot [full|area|menu]" >&2; exit 1 ;;
+  *) echo "Uso: gvc-screenshot [full|area|window|menu]" >&2; exit 1 ;;
 esac
+gvc-sound screen-capture
 if command -v wl-copy >/dev/null 2>&1; then wl-copy < "$file" || true; fi
 echo "$file"

@@ -200,7 +200,7 @@ class Cleaner:
                             os.remove(p)
                         except OSError:
                             pass
-            self.root.after(0, lambda: (self.msg.config(text=f"✓ {human(freed)} liberados"), self.scan(), self.disk_scan()))
+            self.root.after(0, lambda: (T.sound("complete"), self.msg.config(text=f"✓ {human(freed)} liberados"), self.scan(), self.disk_scan()))
         threading.Thread(target=work, daemon=True).start()
 
     def disk_scan(self):

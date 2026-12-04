@@ -156,7 +156,7 @@ class News:
 
     def fetch(self, f):
         try:
-            req = urllib.request.Request(f["url"], headers={"User-Agent": "Mozilla/5.0 GVC-News/1.3.1"})
+            req = urllib.request.Request(f["url"], headers={"User-Agent": "Mozilla/5.0 GVC-News/2.0"})
             with urllib.request.urlopen(req, timeout=15) as r:
                 items = parse_feed(r.read())[:40]
             self.cache[f["url"]] = items

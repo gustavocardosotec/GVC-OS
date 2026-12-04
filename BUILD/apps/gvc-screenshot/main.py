@@ -16,7 +16,7 @@ import gvc_theme as T
 from gvc_theme import C
 
 try:
-    from PIL import Image, ImageGrab
+    from PIL import Image
 except ImportError:
     Image = None
 
@@ -45,13 +45,42 @@ def active_window_box():
         return None
 
 
+def notify(title, text):
+    try:
+        subprocess.Popen(["notify-send", title, text], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:
+        pass
+
+
 def copy_to_clipboard(im):
-    if not shutil.which("xclip"):
-        return False
     buf = io.BytesIO()
     im.save(buf, "PNG")
-    subprocess.run(["xclip", "-selection", "clipboard", "-t", "image/png"], input=buf.getvalue())
-    return True
+    try:
+        if shutil.which("wl-copy") and os.environ.get("WAYLAND_DISPLAY"):
+            subprocess.run(["wl-copy", "--type", "image/png"], input=buf.getvalue(), timeout=5)
+            return True
+        if shutil.which("xclip"):
+            subprocess.run(["xclip", "-selection", "clipboard", "-t", "image/png"], input=buf.getvalue(), timeout=5)
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def grim_grab(geometry=None):
+    """Captura no Wayland (labwc) com o grim; devolve uma imagem PIL."""
+    cmd = ["grim"] + (["-g", geometry] if geometry else []) + ["-"]
+    out = subprocess.run(cmd, capture_output=True, timeout=15)
+    if out.returncode != 0 or not out.stdout:
+        raise RuntimeError(out.stderr.decode(errors="ignore").strip() or "grim falhou")
+    return Image.open(io.BytesIO(out.stdout)).convert("RGB")
+
+
+def pick_area():
+    """Seleção de área com o slurp; devolve a geometria ou None se cancelado."""
+    out = subprocess.run(["slurp"], capture_output=True, text=True, timeout=120)
+    geo = out.stdout.strip()
+    return geo if out.returncode == 0 and geo else None
 
 
 class Shot:
@@ -162,73 +191,36 @@ class Shot:
             self.ov = None
 
     def capture(self, mode):
-        try:
-            shot = ImageGrab.grab()
-        except Exception as ex:
+        if not shutil.which("grim"):
             self.root.deiconify()
-            return self.msg.config(text=f"Falha na captura: {ex}")
-        if mode == "full":
-            return self.finish(shot)
-        if mode == "window":
-            box = active_window_box()
-            if not box:
-                self.root.deiconify()
-                return self.msg.config(text="Para capturar a janela ativa instale o xdotool: sudo apt install xdotool")
-            x, y, w, h = box
-            return self.finish(shot.crop((max(0, x), max(0, y), min(shot.width, x + w), min(shot.height, y + h))))
-        self.select_area(shot)
-
-    def select_area(self, shot):
-        top = tk.Toplevel(self.root)
-        top.overrideredirect(True)
-        top.attributes("-topmost", True)
-        top.geometry(f"{shot.width}x{shot.height}+0+0")
-        cv = tk.Canvas(top, width=shot.width, height=shot.height, highlightthickness=0, cursor="crosshair")
-        cv.pack()
-        dim = Image.eval(shot.convert("RGB"), lambda v: int(v * 0.55))
-        bg = tk.PhotoImage(data=b"P6 %d %d 255\n" % dim.size + dim.tobytes(), format="PPM")
-        bright = tk.PhotoImage(data=b"P6 %d %d 255\n" % shot.size + shot.convert("RGB").tobytes(), format="PPM")
-        cv.create_image(0, 0, image=bg, anchor="nw")
-        cv.create_text(shot.width // 2, 40, text="Arraste para selecionar a área  •  Esc cancela", fill="white", font=("Inter", 14, "bold"))
-        st = {"x": 0, "y": 0, "sel": None, "img": None}
-
-        def press(e):
-            st["x"], st["y"] = e.x, e.y
-
-        def drag(e):
-            x1, y1, x2, y2 = min(st["x"], e.x), min(st["y"], e.y), max(st["x"], e.x), max(st["y"], e.y)
-            cv.delete("sel")
-            if x2 - x1 > 1 and y2 - y1 > 1:
-                sub = tk.PhotoImage(width=x2 - x1, height=y2 - y1)
-                sub.tk.call(sub, "copy", bright, "-from", x1, y1, x2, y2)
-                st["img"] = sub
-                cv.create_image(x1, y1, image=sub, anchor="nw", tags="sel")
-            cv.create_rectangle(x1, y1, x2, y2, outline=C["accent_h"], width=2, tags="sel")
-            cv.create_text(x1 + 4, max(10, y1 - 12), anchor="w", text=f"{x2 - x1} × {y2 - y1}", fill="white", font=T.FONT_B, tags="sel")
-
-        def release(e):
-            x1, y1, x2, y2 = min(st["x"], e.x), min(st["y"], e.y), max(st["x"], e.x), max(st["y"], e.y)
-            top.destroy()
-            if x2 - x1 < 3 or y2 - y1 < 3:
+            return self.msg.config(text="Falta o grim: sudo apt install grim slurp wl-clipboard")
+        try:
+            if mode == "full":
+                return self.finish(grim_grab())
+            if mode == "window":
+                box = active_window_box()
+                if box and box[2] > 1 and box[3] > 1:
+                    x, y, w, h = box
+                    return self.finish(grim_grab(f"{max(0, x)},{max(0, y)} {w}x{h}"))
+            # Área (ou janela sem geometria disponível): o usuário seleciona com o mouse
+            if mode == "window":
+                # O labwc não informa a posição de janelas Wayland nativas; só as de app X11 têm geometria.
+                notify("Captura de janela", "Esta janela não permite captura automática. Selecione a área dela com o mouse.")
+            geo = pick_area() if shutil.which("slurp") else None
+            if not geo:
                 self.root.deiconify()
                 return self.msg.config(text="Seleção cancelada.")
-            self.finish(shot.crop((x1, y1, x2, y2)))
-
-        def cancel(e=None):
-            top.destroy()
+            self.finish(grim_grab(geo))
+        except Exception as ex:
             self.root.deiconify()
-        cv.bind("<ButtonPress-1>", press)
-        cv.bind("<B1-Motion>", drag)
-        cv.bind("<ButtonRelease-1>", release)
-        top.bind("<Escape>", cancel)
-        top.focus_force()
-        top.bg_refs = (bg, bright)
+            self.msg.config(text=f"Falha na captura: {ex}")
 
     def finish(self, im):
         os.makedirs(self.dir, exist_ok=True)
         name = f"Captura_{dt.datetime.now():%Y-%m-%d_%H-%M-%S}.png"
         path = os.path.join(self.dir, name)
         im.convert("RGB").save(path)
+        T.sound("screen-capture")
         self.last, self.last_path = im, path
         note = f"✓ Salvo em {path}"
         if self.cp.get():

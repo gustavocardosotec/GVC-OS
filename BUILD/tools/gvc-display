@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""gvc-display - telas e monitores do GVC OS (1.3.1).
+"""gvc-display - telas e monitores do GVC OS (2.0).
 
   gvc-display list              JSON com as saídas de vídeo lidas ao vivo do compositor (wlr-randr)
   gvc-display apply [arquivo]   aplica um layout (JSON) de uma vez; sem arquivo usa o layout salvo

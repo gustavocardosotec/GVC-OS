@@ -7,22 +7,26 @@
     "spacing": 2,
     "exclusive": true,
     "passthrough": false,
-    "modules-left": ["custom/gvcos"],
+    "modules-left": ["image#logo", "wlr/window", "custom/m-arquivo", "custom/m-editar", "custom/m-exibir", "custom/m-ir", "custom/m-janela", "custom/m-ajuda"],
     "modules-center": [],
-    "modules-right": ["keyboard-state", "tray", "network", "pulseaudio", "custom/battery", "clock", "image#power"],
+    "modules-right": ["image#kbd", "tray", "image#vol", "image#batt", "custom/battery", "image#search", "image#controls", "clock", "image#power"],
 
-    "custom/gvcos": { "format": "GVC OS", "tooltip": false, "on-click": "gvc-menu" },
+    "image#logo": { "path": "/usr/share/gvc-os/gvc-logo-start-48.png", "size": 20, "tooltip": false, "on-click": "gvc-menu" },
+    "wlr/window": { "format": "{app_id}", "icon": false, "max-length": 28, "tooltip": false,
+      "rewrite": { __APP_REWRITE__ },
+      "on-click": "gvc-menu" },
+    "custom/m-arquivo": { "format": "Arquivo", "tooltip": false, "on-click": "gvc-appmenu arquivo" },
+    "custom/m-editar": { "format": "Editar", "tooltip": false, "on-click": "gvc-appmenu editar" },
+    "custom/m-exibir": { "format": "Exibir", "tooltip": false, "on-click": "gvc-appmenu exibir" },
+    "custom/m-ir": { "format": "Ir", "tooltip": false, "on-click": "gvc-appmenu ir" },
+    "custom/m-janela": { "format": "Janela", "tooltip": false, "on-click": "gvc-appmenu janela" },
+    "custom/m-ajuda": { "format": "Ajuda", "tooltip": false, "on-click": "gvc-appmenu ajuda" },
+    "image#kbd": { "exec": "gvc-scrolllock icon", "interval": "once", "signal": 8, "size": 18, "tooltip": false, "on-click": "gvc-scrolllock" },
+    "image#vol": { "path": "/usr/share/gvc-os/icons/bar-volume.png", "size": 18, "tooltip": false, "on-click": "gvc-volume" },
+    "image#batt": { "path": "/usr/share/gvc-os/icons/bar-battery.png", "size": 18, "tooltip": false, "on-click": "gvc-settings --menu power" },
+    "image#search": { "path": "/usr/share/gvc-os/icons/bar-search.png", "size": 16, "tooltip": false, "on-click": "gvc-menu" },
+    "image#controls": { "path": "/usr/share/gvc-os/icons/bar-controls.png", "size": 18, "tooltip": false, "on-click": "gvc-settings" },
     "image#power": { "path": "/usr/share/gvc-os/icons/power.png", "size": 16, "tooltip": false, "on-click": "gvc-power" },
-
-    "keyboard-state": {
-      "numlock": false,
-      "capslock": false,
-      "scrolllock": true,
-      "format": { "scrolllock": "Scroll Lock {icon}" },
-      "format-icons": {
-        "scrolllock": { "locked": "●", "unlocked": "○" }
-      }
-    },
     "tray": { "icon-size": 16, "spacing": 8 },
     "network": {
       "format-wifi": "Wi-Fi {essid} {signalStrength}%",
@@ -31,11 +35,11 @@
       "tooltip-format": "{ifname} {ipaddr}",
       "on-click": "gvc-comands -e nmtui"
     },
-    "pulseaudio": { "format": "Vol {volume}%", "format-muted": "Mudo", "tooltip": false, "on-click": "pavucontrol" },
+    "pulseaudio": { "format": "Vol {volume}%", "format-muted": "Mudo", "tooltip": false, "on-click": "gvc-volume" },
     "custom/battery": {
       "exec": "gvc-battery",
       "return-type": "json",
-      "format": "Bateria {text}",
+      "format": "{text}",
       "tooltip": true,
       "tooltip-format": "{tooltip}",
       "interval": 30,
@@ -43,7 +47,7 @@
     },
     "clock": {
       "locale": "pt_BR.UTF-8",
-      "format": "{:L%a %d de %b  %H:%M}",
+      "format": "{:L%a %-d de %b  %H:%M}",
       "tooltip-format": "<tt>{calendar}</tt>",
       "calendar": { "mode": "month", "format": { "today": "<span color='#78aaf5'><b>{}</b></span>" } },
       "on-click": "gvc-settings --menu time"
@@ -59,11 +63,13 @@
     "exclusive": true,
     "passthrough": false,
     "modules-left": [],
-    "modules-center": ["image#start", __PIN_NAMES__ "wlr/taskbar"],
+    "modules-center": ["image#start", __PIN_NAMES__ "wlr/taskbar", "custom/sep", "image#trash"],
     "modules-right": [],
 
     "image#start": { "path": __START_ICON__, "size": 54, "tooltip-format": "Menu Iniciar", "on-click": "gvc-menu" },
 __PIN_DEFS__
+    "custom/sep": { "format": " ", "tooltip": false },
+    "image#trash": { "exec": "gvc-trash icon", "interval": 2, "signal": 9, "size": 62, "tooltip-format": "Lixeira", "on-click": "gvc-trash open", "on-click-right": "gvc-trash menu" },
     "wlr/taskbar": {
       "format": "{icon}",
       "icon-size": 42,

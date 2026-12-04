@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# gvc-sound - sons do sistema do GVC OS (2.0).
+#
+# Uso:
+#   gvc-sound EVENTO [--wait]   toca o som do evento (ex.: desktop-login, bell, complete)
+#   gvc-sound on | off | toggle | status   liga/desliga todos os sons do sistema
+#   gvc-sound list              lista os eventos disponíveis
+#
+# Os arquivos ficam no tema de sons "gvc" (padrão freedesktop): /usr/share/sounds/gvc/stereo/EVENTO.ogg.
+# A escolha ligado/desligado fica em ~/.config/gvc-os/sounds ("on" ou "off"). Nunca falha nem trava quem chamou:
+# sem servidor de áudio, sem arquivo ou com sons desligados, simplesmente não toca nada.
+set -u
+
+CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/gvc-os"
+CONF="$CONF_DIR/sounds"
+STATE_DIR="${XDG_RUNTIME_DIR:-/tmp}/gvc-sound"
+ROOTS=("${GVC_SOUND_DIR:-}" "/usr/share/sounds/gvc/stereo" "$(dirname "$(readlink -f "$0")")/../assets/sounds/gvc/stereo")
+
+enabled() { [ "$(cat "$CONF" 2>/dev/null || echo on)" != "off" ]; }
+
+find_file() {
+  local r
+  for r in "${ROOTS[@]}"; do
+    [ -n "$r" ] || continue
+    [ -r "$r/$1.ogg" ] && { printf '%s\n' "$r/$1.ogg"; return 0; }
+    [ -r "$r/$1.oga" ] && { printf '%s\n' "$r/$1.oga"; return 0; }
+  done
+  return 1
+}
+
+# Sons repetitivos não podem metralhar: intervalo mínimo (ms) entre duas execuções do mesmo evento.
+min_gap_ms() {
+  case "$1" in
+    audio-volume-change) echo 120 ;;
+    message-new-instant|bell|dialog-*) echo 250 ;;
+    device-added|device-removed|power-plug|power-unplug) echo 600 ;;
+    *) echo 0 ;;
+  esac
+}
+
+throttled() {
+  local gap now last; gap="$(min_gap_ms "$1")"
+  [ "$gap" -gt 0 ] || return 1
+  mkdir -p "$STATE_DIR" 2>/dev/null || return 1
+  now=$(( $(date +%s%N) / 1000000 )); last="$(cat "$STATE_DIR/$1" 2>/dev/null || echo 0)"
+  [[ "$last" =~ ^[0-9]+$ ]] || last=0
+  [ $(( now - last )) -lt "$gap" ] && return 0
+  printf '%s' "$now" > "$STATE_DIR/$1" 2>/dev/null
+  return 1
+}
+
+# Toca em primeiro plano (o chamador decide se espera ou não). Tenta os players na ordem do mais leve ao mais pesado.
+play_file() {
+  local f="$1"
+  if command -v pw-play >/dev/null 2>&1; then pw-play --volume=1.0 "$f" 2>/dev/null && return 0; fi
+  if command -v paplay >/dev/null 2>&1; then paplay "$f" 2>/dev/null && return 0; fi
+  if command -v ffplay >/dev/null 2>&1; then ffplay -nodisp -autoexit -loglevel quiet "$f" 2>/dev/null && return 0; fi
+  if command -v mpv >/dev/null 2>&1; then mpv --no-video --really-quiet --no-terminal "$f" 2>/dev/null && return 0; fi
+  return 1
+}
+
+# O servidor de áudio (PipeWire) pode ainda estar subindo no início da sessão: espera até ~6 s só para o login.
+wait_audio() {
+  local i
+  for i in $(seq 1 30); do
+    if command -v pactl >/dev/null 2>&1; then pactl info >/dev/null 2>&1 && return 0
+    elif command -v wpctl >/dev/null 2>&1; then wpctl status >/dev/null 2>&1 && return 0
+    else return 0; fi
+    sleep 0.2
+  done
+  return 1
+}
+
+cmd="${1:-}"
+case "$cmd" in
+  ""|-h|--help) sed -n 2,11p "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  on|off)   mkdir -p "$CONF_DIR" && printf '%s\n' "$cmd" > "$CONF"; echo "Sons do sistema: $cmd"; exit 0 ;;
+  toggle)   if enabled; then exec "$0" off; else exec "$0" on; fi ;;
+  status)   if enabled; then echo on; else echo off; fi; exit 0 ;;
+  list)
+    for r in "${ROOTS[@]}"; do
+      [ -n "$r" ] && [ -d "$r" ] || continue
+      ( cd "$r" && ls -1 *.ogg *.oga 2>/dev/null | sed 's/\.og[ag]$//' | sort -u ); break
+    done; exit 0 ;;
+esac
+
+event="$cmd"; wait_flag="${2:-}"
+[[ "$event" =~ ^[a-zA-Z0-9_.-]+$ ]] || exit 0
+enabled || exit 0
+file="$(find_file "$event")" || exit 0
+throttled "$event" && exit 0
+
+if [ "$wait_flag" = "--wait" ]; then
+  [ "$event" = "desktop-login" ] && wait_audio
+  play_file "$file" || true
+else
+  # Em segundo plano e desligado do chamador: o som nunca atrasa a ação que o disparou.
+  ( [ "$event" = "desktop-login" ] && wait_audio; play_file "$file" ) >/dev/null 2>&1 </dev/null &
+  disown 2>/dev/null || true
+fi
+exit 0

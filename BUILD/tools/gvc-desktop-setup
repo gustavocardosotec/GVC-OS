@@ -51,3 +51,27 @@ if [ ! -e "$templates/Arquivo vazio.txt" ]; then
   : > "$templates/Arquivo vazio.txt"
 fi
 
+
+# Chrome: desenha a própria barra de abas com os botões (o labwc não decora o Chrome: sem botões duplicados)
+python3 - <<'PY'
+import json, os
+home = os.path.expanduser("~")
+for path in (f"{home}/.config/google-chrome/Default/Preferences", f"{home}/.config/google-chrome/Local State"):
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        data = json.load(open(path)) if os.path.exists(path) else {}
+        data.setdefault("browser", {})["custom_chrome_frame"] = True
+        json.dump(data, open(path, "w"))
+    except Exception:
+        pass
+PY
+
+# Ícone GVC Disk na área de trabalho (criado uma vez; se o usuário apagar, não volta)
+if [ ! -e "$config_dir/disk-icon-done" ]; then
+  d="$desktop_dir/GVC Disk.desktop"
+  if [ ! -e "$d" ]; then
+    printf '[Desktop Entry]\nType=Application\nName=GVC Disk\nExec=gvc-app gvc-disk-manager\nIcon=/usr/share/gvc-os/icons/apps/GVC_Disk.png\nTerminal=false\n' > "$d"
+    chmod +x "$d"
+  fi
+  : > "$config_dir/disk-icon-done"
+fi

@@ -138,6 +138,8 @@ entry {{ background-image: none; background-color: {elev}; color: {text}; border
   border-radius: 26px; padding: 10px 18px; min-height: 42px; box-shadow: none; font-size: 12pt; }}
 entry:focus {{ border-color: {accent}; }}
 entry placeholder {{ color: {muted}; }}
+button.footer-icon {{ background: transparent; border: none; box-shadow: none; padding: 4px 8px; border-radius: 16px; }}
+button.footer-icon:hover {{ background-color: {hover}; }}
 button.app-tile {{ background-image: none; background-color: transparent; color: {text}; border: 1px solid transparent;
   border-radius: 20px; padding: 11px 8px; box-shadow: none; transition: background-color 160ms ease, border-color 160ms ease; }}
 button.app-tile label {{ color: {text}; }}
@@ -284,12 +286,8 @@ class Launcher(Gtk.Window):
         global MENU_INSTANCE
         MENU_INSTANCE = self
         self.set_default_size(1280, 800)
-        self.set_resizable(False)
         self.set_decorated(False)
-        self.set_keep_above(True)
         self.set_skip_taskbar_hint(True)
-        self.set_position(Gtk.WindowPosition.CENTER)
-        self.set_type_hint(Gdk.WindowTypeHint.DIALOG)
         self.get_style_context().add_class("gvc-menu-window")
         self.connect("key-press-event", self.on_key)
         self.connect("destroy", lambda *_: Gtk.main_quit())
@@ -430,19 +428,49 @@ class Launcher(Gtk.Window):
         hint.get_style_context().add_class("muted")
         hint.set_hexpand(True)
         footer.pack_start(hint, True, True, 0)
-        settings = Gtk.Button(label="Configurações")
-        settings.get_style_context().add_class("gvc-flat")
-        settings.connect("clicked", self.launch_settings)
-        footer.pack_end(settings, False, False, 0)
-        power = Gtk.Button(label="Energia")
-        power.get_style_context().add_class("gvc-flat")
-        power.connect("clicked", self.launch_power)
-        footer.pack_end(power, False, False, 0)
+        def icon_button(label, icon_name, handler):
+            btn = Gtk.Button()
+            btn.set_relief(Gtk.ReliefStyle.NONE)
+            btn.get_style_context().add_class("footer-icon")
+            col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            path = gvc_icon_path(icon_name)
+            img = None
+            if path:
+                try:
+                    from gi.repository import GdkPixbuf
+                    img = Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path), 56, 56, True))
+                except GLib.Error:
+                    img = None
+            if img is not None:
+                col.pack_start(img, False, False, 0)
+            cap = Gtk.Label(label=label)
+            cap.get_style_context().add_class("muted")
+            col.pack_start(cap, False, False, 0)
+            btn.add(col)
+            btn.connect("clicked", handler)
+            return btn
+        footer.pack_end(icon_button("Energia", "gvc-power", self.launch_power), False, False, 6)
+        footer.pack_end(icon_button("Configurações", "gvc-settings", self.launch_settings), False, False, 6)
         root.pack_start(footer, False, False, 0)
         self.closing = False
         self.fade_step = 0
         self.show_all()
-        self.fullscreen()
+        # Tela cheia sempre no monitor principal (Configurações > Telas), como no Windows
+        try:
+            import json
+            disp = Gdk.Display.get_default()
+            idx = 0
+            info = json.loads(subprocess.run(["gvc-display", "list"], capture_output=True, text=True, timeout=6).stdout)
+            main = next((o for o in info.get("outputs", []) if o["name"] == info.get("primary") and o["enabled"]), None)
+            if main is not None:
+                for i in range(disp.get_n_monitors()):
+                    g = disp.get_monitor(i).get_geometry()
+                    if g.x == main["x"] and g.y == main["y"]:
+                        idx = i
+                        break
+            self.fullscreen_on_monitor(self.get_screen(), idx)
+        except Exception:
+            self.fullscreen()
         if reduce_motion():
             self.set_opacity(1.0)
         else:

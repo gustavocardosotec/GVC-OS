@@ -5,5 +5,5 @@
   "exec": "python3 main.py",
   "category": "Multimídia",
   "description": "Gravador de tela e webcam com ffmpeg",
-  "version": "1.3.1"
+  "version": "2.0"
 }

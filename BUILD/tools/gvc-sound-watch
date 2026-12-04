@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""gvc-sound-watch - toca os sons de hardware e de rede do GVC OS (2.0).
+
+Roda em segundo plano na sessão (iniciado pelo autostart do labwc) e observa:
+  * USB conectado / removido            -> device-added / device-removed   (udevadm monitor)
+  * Carregador conectado / desconectado -> power-plug / power-unplug       (/sys/class/power_supply)
+  * Bateria em 15 % e em 5 %            -> battery-low                     (só descarregando)
+  * Rede conectada / desconectada       -> service-login / service-logout  (nmcli monitor)
+
+Nos primeiros segundos da sessão os eventos de USB e rede são ignorados (são só o sistema enumerando o que já
+estava ligado), para o som de login não ser atropelado. Uso: gvc-sound-watch [start|--once-debug]
+"""
+import fcntl
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+QUIET_SECONDS = float(os.environ.get("GVC_SOUND_QUIET", "20"))
+POWER_DIR = os.environ.get("GVC_POWER_SUPPLY_DIR", "/sys/class/power_supply")
+LOW_LEVELS = (15, 5)          # avisa ao cruzar cada nível, uma vez por descarga
+STARTED = time.monotonic()
+_last_play = {}
+_lock = threading.Lock()
+
+
+def play(event, min_gap=0.0):
+    """Dispara gvc-sound sem esperar. min_gap evita repetir o mesmo evento em sequência."""
+    now = time.monotonic()
+    with _lock:
+        if now - _last_play.get(event, -1e9) < min_gap:
+            return False
+        _last_play[event] = now
+    try:
+        subprocess.Popen(["gvc-sound", event], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         stdin=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        return False
+    return True
+
+
+def quiet():
+    return time.monotonic() - STARTED < QUIET_SECONDS
+
+
+# ----------------------------------------------------------------------------- USB
+def parse_udev_block(block):
+    """block = linhas de um evento do `udevadm monitor --property`. Devolve 'device-added'/'device-removed'/None."""
+    props = {}
+    for line in block:
+        if "=" in line and not line.startswith("UDEV"):
+            k, _, v = line.partition("=")
+            props[k.strip()] = v.strip()
+    if props.get("SUBSYSTEM") != "usb" or props.get("DEVTYPE") != "usb_device":
+        return None
+    if props.get("TYPE", "").startswith("9/"):      # hubs (internos ou externos) não fazem barulho
+        return None
+    return {"add": "device-added", "remove": "device-removed"}.get(props.get("ACTION", ""))
+
+
+def watch_usb():
+    if not shutil.which("udevadm"):
+        return
+    while True:
+        try:
+            p = subprocess.Popen(["udevadm", "monitor", "--udev", "--subsystem-match=usb", "--property"],
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
+            block = []
+            for raw in p.stdout:
+                line = raw.rstrip("\n")
+                if line.strip():
+                    block.append(line)
+                    continue
+                if block:
+                    event = parse_udev_block(block)
+                    block = []
+                    if event and not quiet():
+                        play(event, 0.8)
+            p.wait()
+        except OSError:
+            pass
+        time.sleep(5)     # o monitor caiu: tenta de novo sem loop quente
+
+
+# ----------------------------------------------------------------------------- rede
+NM_LINE = re.compile(r"^(?P<dev>[^\s:]+): (?P<state>connected|disconnected)$")
+
+
+def parse_nm_line(line):
+    m = NM_LINE.match(line.strip())
+    if not m or m.group("dev") == "lo":
+        return None
+    return "service-login" if m.group("state") == "connected" else "service-logout"
+
+
+def watch_network():
+    if not shutil.which("nmcli"):
+        return
+    while True:
+        try:
+            p = subprocess.Popen(["nmcli", "monitor"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                 text=True, bufsize=1)
+            for raw in p.stdout:
+                event = parse_nm_line(raw)
+                if event and not quiet():
+                    play(event, 4.0)
+            p.wait()
+        except OSError:
+            pass
+        time.sleep(10)
+
+
+# ----------------------------------------------------------------------------- energia
+def _read(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return fh.read().strip()
+    except OSError:
+        return ""
+
+
+def power_state(base=POWER_DIR):
+    """-> (ac_online: bool|None, battery_percent: int|None, discharging: bool). None = não há esse componente."""
+    ac = None
+    caps, discharging = [], False
+    try:
+        names = sorted(os.listdir(base))
+    except OSError:
+        return None, None, False
+    for name in names:
+        d = os.path.join(base, name)
+        kind = _read(os.path.join(d, "type"))
+        if kind in ("Mains", "USB", "USB_PD", "USB_C", "USB_DCP", "USB_CDP", "USB_ACA"):
+            if _read(os.path.join(d, "online")) == "1":
+                ac = True
+            elif ac is None:
+                ac = False
+        elif kind == "Battery":
+            cap = _read(os.path.join(d, "capacity"))
+            if cap.isdigit():
+                caps.append(min(100, int(cap)))
+            if _read(os.path.join(d, "status")) == "Discharging":
+                discharging = True
+    pct = sum(caps) // len(caps) if caps else None
+    return ac, pct, discharging
+
+
+def battery_alert(pct, discharging, warned):
+    """Devolve (deve_avisar, novo_conjunto_warned). Avisa uma vez ao cruzar cada nível; rearma ao carregar/recuperar."""
+    if pct is None or not discharging or pct > max(LOW_LEVELS) + 5:
+        return False, set()
+    fire = False
+    for level in LOW_LEVELS:
+        if pct <= level and level not in warned:
+            warned = warned | {level}
+            fire = True
+    # se já estava abaixo do nível maior ao começar, não repete o aviso do nível menor junto
+    return fire, warned
+
+
+def watch_power():
+    ac, pct, dis = power_state()
+    prev_ac = ac
+    warned = set()
+    first = True
+    while True:
+        time.sleep(2)
+        ac, pct, dis = power_state()
+        if ac is not None and prev_ac is not None and ac != prev_ac:
+            play("power-plug" if ac else "power-unplug", 1.5)
+        if ac is not None:
+            prev_ac = ac
+        fire, warned = battery_alert(pct, dis, warned)
+        if fire:
+            play("battery-low", 30.0)
+        first = False
+
+
+# ----------------------------------------------------------------------------- principal
+def single_instance():
+    path = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "gvc-sound-watch.lock")
+    fh = open(path, "w")
+    try:
+        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return None
+    return fh
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    lock = single_instance()
+    if lock is None:
+        return 0            # já está rodando
+    for fn in (watch_usb, watch_network, watch_power):
+        threading.Thread(target=fn, daemon=True).start()
+    while True:
+        time.sleep(3600)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

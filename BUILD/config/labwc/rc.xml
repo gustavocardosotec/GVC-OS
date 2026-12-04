@@ -1,9 +1,12 @@
 <?xml version="1.0"?>
 <labwc_config>
   <theme>
+    <name>GVC</name>
     <cornerRadius>14</cornerRadius>
+    <dropShadows>yes</dropShadows>
     <titlebar>
-      <layout>icon:iconify,max,close</layout>
+      <!-- Botões estilo macOS no canto superior direito: verde (minimizar), amarelo (maximizar), vermelho (fechar) -->
+      <layout>:iconify,max,close</layout>
       <showTitle>yes</showTitle>
     </titlebar>
     <font place="" name="Inter" size="10" />
@@ -40,25 +43,37 @@
     <keybind key="W-Down"><action name="SnapToEdge" direction="down" combine="yes" /></keybind>
     <keybind key="Print"><action name="Execute" command="gvc-app gvc-screenshot" /></keybind>
     <keybind key="S-Print"><action name="Execute" command="gvc-screenshot area" /></keybind>
-    <keybind key="XF86AudioRaiseVolume"><action name="Execute" command="pactl set-sink-volume @DEFAULT_SINK@ +5%" /></keybind>
-    <keybind key="XF86AudioLowerVolume"><action name="Execute" command="pactl set-sink-volume @DEFAULT_SINK@ -5%" /></keybind>
-    <keybind key="XF86AudioMute"><action name="Execute" command="pactl set-sink-mute @DEFAULT_SINK@ toggle" /></keybind>
+    <keybind key="XF86AudioRaiseVolume"><action name="Execute" command="gvc-volumectl up" /></keybind>
+    <keybind key="XF86AudioLowerVolume"><action name="Execute" command="gvc-volumectl down" /></keybind>
+    <keybind key="XF86AudioMute"><action name="Execute" command="gvc-volumectl mute" /></keybind>
     <keybind key="XF86MonBrightnessUp"><action name="Execute" command="brightnessctl set +10%" /></keybind>
     <keybind key="XF86MonBrightnessDown"><action name="Execute" command="brightnessctl set 10%-" /></keybind>
     <keybind key="W-q"><action name="Close" /></keybind>
     <keybind key="W-f"><action name="ToggleMaximize" /></keybind>
-    <!-- Scroll_Lock NÃO pode ter keybind: a tecla precisa chegar intacta ao XKB e aos aplicativos. -->
+    <!-- Scroll Lock: alterna o LED do teclado (RGB) e o indicador da barra superior -->
+    <keybind key="Scroll_Lock"><action name="Execute" command="gvc-scrolllock" /></keybind>
   </keyboard>
 
   <windowRules>
     <!-- Menu Iniciar: sem barra de título nem botões de janela. GTK3 não negocia decoração com o labwc,
          então a regra do compositor é obrigatória (o app também usa set_decorated(False)). -->
-    <windowRule identifier="gvc-menu" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes" />
-    <windowRule title="Menu Iniciar" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes" />
+    <windowRule identifier="gvc-menu" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes">
+      <action name="ToggleFullscreen" />
+    </windowRule>
+    <windowRule title="Menu Iniciar" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes">
+      <action name="ToggleFullscreen" />
+    </windowRule>
 
-    <!-- Chrome: barra de título do sistema com minimizar, maximizar e fechar -->
-    <windowRule identifier="google-chrome" serverDecoration="yes" />
-    <windowRule identifier="Google-chrome" serverDecoration="yes" />
-    <windowRule identifier="chromium" serverDecoration="yes" />
+    <windowRule identifier="gvc-volume" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes" />
+
+    <!-- Chrome/Chromium: desenham a própria barra (abas + botões); o labwc não adiciona outra, então não há barra
+         duplicada. Cobre Wayland (app_id minúsculo) e XWayland (WM_CLASS com inicial maiúscula). O Chrome só
+         desenha a barra própria com browser.custom_chrome_frame=true; o gvc-windeco chrome garante isso a cada login. -->
+    <windowRule identifier="google-chrome*" serverDecoration="no" />
+    <windowRule identifier="Google-chrome*" serverDecoration="no" />
+    <windowRule identifier="chrome-*" serverDecoration="no" />
+    <windowRule identifier="Chrome-*" serverDecoration="no" />
+    <windowRule identifier="chromium*" serverDecoration="no" />
+    <windowRule identifier="Chromium*" serverDecoration="no" />
   </windowRules>
 </labwc_config>

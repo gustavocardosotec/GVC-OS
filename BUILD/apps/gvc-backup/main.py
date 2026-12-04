@@ -189,6 +189,7 @@ class Backup:
         msg = "Cancelado." if self.cancel else ("Simulação concluída." if dry else
               ("Backup concluído ✓" if ok else "Concluído com avisos."))
         if ok and not dry and not self.cancel:
+            T.sound("complete")
             self.cfg["last"] = dt.datetime.now().strftime("%d/%m/%Y %H:%M")
             T.save_json(self.cfg_path, self.cfg)
             self.ui(self.last.config, text="Último backup: " + self.cfg["last"])

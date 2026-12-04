@@ -2,13 +2,13 @@
 # =============================================================================
 # Gera out/gvc-work_<versão>_all.deb: pacote Debian do GVC WORK (payload + instalador).
 # Autor e direitos autorais: Gustavo Vicente Cardoso (GVC Dev) - https://www.instagram.com/gvc.dev/
-# Uso: ./build/make-deb.sh        Instalar: sudo apt install ./out/gvc-work_1.3.1_all.deb
+# Uso: ./build/make-deb.sh        Instalar: sudo apt install ./out/gvc-work_2.0_all.deb
 # O pacote guarda o payload em /usr/share/gvc-work/payload; o postinst roda o gvc-work-setup (instala apps,
 # ícones, .desktop e associações) e o prerm remove tudo.
 # =============================================================================
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${GVC_WORK_VERSION:-1.3.1}"
+VERSION="${GVC_WORK_VERSION:-2.0}"
 OUT="$ROOT/out"
 PKG="$(mktemp -d)"
 trap 'rm -rf "$PKG"' EXIT

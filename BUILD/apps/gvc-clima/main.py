@@ -33,7 +33,7 @@ DIAS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
 
 
 def get_json(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "GVC-OS-Clima/1.3.1"})
+    req = urllib.request.Request(url, headers={"User-Agent": "GVC-OS-Clima/2.0"})
     with urllib.request.urlopen(req, timeout=12) as r:
         return json.load(r)
 

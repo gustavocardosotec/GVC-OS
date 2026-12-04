@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""gvc-desktop - área de trabalho do GVC OS (1.3.1).
+"""gvc-desktop - área de trabalho do GVC OS (2.0).
 
 Substitui o PCManFM --desktop, que é um cliente X11 e não funciona como desktop no labwc/Wayland.
 Aqui a área de trabalho é uma superfície layer-shell (camada BOTTOM, acima do papel de parede e
@@ -28,7 +28,7 @@ import json
 import os
 import sys
 
-VERSION = "1.3.1"
+VERSION = "2.0"
 HOME = os.path.expanduser("~")
 CONF_DIR = os.path.join(HOME, ".config", "gvc-os")
 CONF = os.environ.get("GVC_DESKTOP_CONFIG") or os.path.join(CONF_DIR, "desktop.json")
@@ -37,7 +37,7 @@ LOCK = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or os.path.join(HOME, ".ca
 
 DEFAULTS = {
     "show_icons": True,
-    "show_trash": True,
+    "show_trash": False,  # a lixeira fica na dock (estilo macOS)
     "show_home": False,
     "show_hidden": False,
     "icon_size": "medium",
@@ -412,6 +412,7 @@ def run():
             self.type_buf = ("", 0.0)
             self.trash_full = trash_nonempty()
             self.layered = False
+            self.primary_mon = None
             self.reload_id = 0
             self.cfg_reload_id = 0
             self.clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
@@ -446,16 +447,21 @@ def run():
             if supported:
                 GtkLayerShell.init_for_window(win)
                 # Tela principal (Configurações > Telas): os ícones ficam nela quando há vários monitores
+                self.primary_mon = None
                 try:
+                    gdisplay = Gdk.Display.get_default()
                     info = json.loads(subprocess.run(["gvc-display", "list"], capture_output=True, text=True, timeout=6).stdout)
                     main_out = next((o for o in info.get("outputs", []) if o["name"] == info.get("primary") and o["enabled"]), None)
                     if main_out is not None:
-                        gdisplay = Gdk.Display.get_default()
                         for idx in range(gdisplay.get_n_monitors()):
                             geo = gdisplay.get_monitor(idx).get_geometry()
                             if geo.x == main_out["x"] and geo.y == main_out["y"]:
-                                GtkLayerShell.set_monitor(win, gdisplay.get_monitor(idx))
+                                self.primary_mon = gdisplay.get_monitor(idx)
                                 break
+                    if self.primary_mon is None and gdisplay.get_n_monitors():
+                        self.primary_mon = gdisplay.get_monitor(0)
+                    if self.primary_mon is not None:
+                        GtkLayerShell.set_monitor(win, self.primary_mon)
                 except Exception:
                     pass
                 GtkLayerShell.set_namespace(win, "gvc-desktop")
@@ -500,6 +506,63 @@ def run():
             area.connect("drag-data-received", self.on_drop_external)
             win.connect("destroy", lambda *_a: Gtk.main_quit())
             win.show_all()
+            self.secondary = []
+            if self.layered:
+                self.sync_secondaries()
+                try:
+                    gd = Gdk.Display.get_default()
+                    gd.connect("monitor-added", lambda *_a: GLib.timeout_add(400, self.sync_secondaries))
+                    gd.connect("monitor-removed", lambda *_a: GLib.timeout_add(400, self.sync_secondaries))
+                except Exception:
+                    pass
+
+        def sync_secondaries(self):
+            """Os demais monitores continuam sendo a mesma área de trabalho: clique esquerdo limpa a seleção,
+            botão direito abre o mesmo menu do monitor principal (os ícones ficam na tela principal)."""
+            for w in self.secondary:
+                w.destroy()
+            self.secondary = []
+            gd = Gdk.Display.get_default()
+            for idx in range(gd.get_n_monitors()):
+                mon = gd.get_monitor(idx)
+                if mon is None or (self.primary_mon is not None and mon.get_geometry().x == self.primary_mon.get_geometry().x
+                                   and mon.get_geometry().y == self.primary_mon.get_geometry().y):
+                    continue
+                w = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+                w.set_title("GVC Desktop")
+                w.set_name("gvc-desktop")
+                w.set_decorated(False)
+                w.set_app_paintable(True)
+                vis = w.get_screen().get_rgba_visual()
+                if vis:
+                    w.set_visual(vis)
+                GtkLayerShell.init_for_window(w)
+                GtkLayerShell.set_monitor(w, mon)
+                GtkLayerShell.set_namespace(w, "gvc-desktop")
+                GtkLayerShell.set_layer(w, GtkLayerShell.Layer.BOTTOM)
+                for edge in (GtkLayerShell.Edge.LEFT, GtkLayerShell.Edge.RIGHT, GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.BOTTOM):
+                    GtkLayerShell.set_anchor(w, edge, True)
+                GtkLayerShell.set_exclusive_zone(w, 0)
+                GtkLayerShell.set_keyboard_mode(w, GtkLayerShell.KeyboardMode.NONE)
+                ea = Gtk.EventBox()
+                ea.set_visible_window(False)
+                ea.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+                ea.connect("button-press-event", self.on_secondary_press)
+                w.add(ea)
+                w.show_all()
+                self.secondary.append(w)
+            return False
+
+        def on_secondary_press(self, _w, ev):
+            if ev.button == 3:
+                self.sel = set()
+                self.area.queue_draw()
+                self.show_menu(self.desktop_menu(), ev)
+                return True
+            if ev.button == 1:
+                self.sel = set()
+                self.area.queue_draw()
+            return True
 
         def build_monitors(self):
             self.monitors = []

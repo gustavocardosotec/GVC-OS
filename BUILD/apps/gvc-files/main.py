@@ -231,8 +231,10 @@ class Files:
             else:
                 self._external(out, fmt, level, pw)
             msg = f"✓ Criado: {out} ({human(os.path.getsize(out))})"
+            T.sound("complete")
         except Exception as ex:
             msg = f"Erro: {ex}"
+            T.sound("dialog-error")
         self.root.after(0, lambda: (self.cprog.stop(), self.cmsg.config(text=msg)))
 
     def _external(self, out, fmt, level, pw):
@@ -307,10 +309,13 @@ class Files:
                 if p.returncode != 0:
                     raise RuntimeError(p.stderr.strip() or p.stdout.strip()[-300:])
             msg = f"✓ Extraído em {dest}"
+            T.sound("complete")
         except RuntimeError as ex:
             msg = f"Erro: {ex}"
+            T.sound("dialog-error")
         except Exception as ex:
             msg = f"Erro: {ex} (senha incorreta?)" if "password" in str(ex).lower() else f"Erro: {ex}"
+            T.sound("dialog-error")
         self.root.after(0, lambda: (self.xprog.stop(), self.xmsg.config(text=msg)))
 
 

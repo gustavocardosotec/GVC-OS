@@ -21,14 +21,14 @@ WORK_DIR="$ROOT_DIR/work"
 CHROOT_DIR="$WORK_DIR/chroot"
 STAGING_DIR="$WORK_DIR/staging"
 OUT_DIR="$ROOT_DIR/out"
-ISO_PATH="$OUT_DIR/gvc-os-v1.3.1-amd64.iso"
+ISO_PATH="$OUT_DIR/gvc-os-v2.0-amd64.iso"
 
 DEBIAN_SUITE="${DEBIAN_SUITE:-trixie}"
 DEBIAN_MIRROR="${DEBIAN_MIRROR:-http://deb.debian.org/debian}"
 EXTRA_PACKAGES="${EXTRA_PACKAGES:-}"
 GVC_WORK_PREINSTALL="${GVC_WORK_PREINSTALL:-1}"
 GVC_FIRMWARE="${GVC_FIRMWARE:-1}"
-GVC_VERSION="1.3.1"
+GVC_VERSION="2.0"
 GVC_PRODUCT_VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["version"])' "$ROOT_DIR/apps/version.json")"
 GVC_LIVE_USER="gvc"
 
@@ -151,7 +151,7 @@ apt-get install -y --no-install-recommends \\
   gir1.2-gstreamer-1.0 python3-gst-1.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good \\
   gir1.2-gtklayershell-0.1 python3-cairo python3-tk python3-pil python3-cryptography python3-qrcode \
   rsync alsa-utils ffmpeg mpv 7zip unrar-free xdotool xclip feh sane-utils ufw bluez lxqt-policykit brightnessctl brightness-udev libnotify-bin \
-  iproute2 iputils-ping pciutils usbutils kmod $EXTRA_PACKAGES
+  iproute2 iputils-ping pciutils usbutils kmod mako-notifier pulseaudio-utils $EXTRA_PACKAGES
 
 # Firmware e microcódigo de CPU para uma ampla faixa de hardware.
 if [ "$GVC_FIRMWARE" = "1" ]; then
@@ -291,7 +291,10 @@ stage_files() {
   cp -a "$ROOT_DIR/assets/icons/apps/." "$CHROOT_DIR/usr/share/gvc-os/icons/apps/"
   cp -a "$ROOT_DIR/assets/icons/hicolor/." "$CHROOT_DIR/usr/share/icons/hicolor/"
   cp -a "$ROOT_DIR/assets/icons/GVC/." "$CHROOT_DIR/usr/share/icons/GVC/"
-  cp "$ROOT_DIR"/config/themes/* "$CHROOT_DIR/usr/share/gvc-os/themes/"
+  cp -a "$ROOT_DIR"/config/themes/. "$CHROOT_DIR/usr/share/gvc-os/themes/"
+  # Tema de sons do sistema (freedesktop sound theme "gvc"): login, notificação, lixeira, USB, bateria etc.
+  install -d "$CHROOT_DIR/usr/share/sounds/gvc"
+  cp -a "$ROOT_DIR/assets/sounds/gvc/." "$CHROOT_DIR/usr/share/sounds/gvc/"
 
   # Entradas .desktop (aparecem no wofi --show drun)
   install -d "$CHROOT_DIR/usr/share/applications"
@@ -328,6 +331,16 @@ stage_files() {
     install -m 755 "$t" "$CHROOT_DIR/usr/local/bin/$(basename "$t")"
   done
 
+  # Os botões coloridos das janelas são SVG: exigem labwc >= 0.7 (o Debian trixie traz 0.8.x). Abaixo disso o
+  # gvc-windeco usa botões xbm monocromáticos; o build avisa para você saber.
+  local lw_ver
+  lw_ver="$(chroot "$CHROOT_DIR" labwc --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+' | head -n1 || true)"
+  if [ -n "$lw_ver" ] && [ "$(printf '0.7\n%s\n' "$lw_ver" | sort -V | head -n1)" != "0.7" ]; then
+    log "AVISO: labwc $lw_ver (< 0.7) não lê botões SVG; as janelas usarão botões xbm simples."
+  else
+    log "labwc ${lw_ver:-?}: botões SVG coloridos suportados."
+  fi
+
   # Identidade e fluxo próprio do instalador em disco.
   install -d "$CHROOT_DIR/etc/calamares/modules" "$CHROOT_DIR/etc/calamares/branding/gvc"
   install -m 644 "$ROOT_DIR/config/calamares/settings.conf" "$CHROOT_DIR/etc/calamares/settings.conf"
@@ -339,6 +352,9 @@ stage_files() {
     "$CHROOT_DIR/usr/share/applications/gvc-install.desktop"
 
   # Permissões da sessão live (hora e energia sem senha)
+  # Regra udev: o usuário (grupo video) pode acionar o LED Scroll Lock
+  install -d -m 755 "$CHROOT_DIR/etc/udev/rules.d"
+  install -m 644 "$ROOT_DIR/config/udev/90-gvc-leds.rules" "$CHROOT_DIR/etc/udev/rules.d/90-gvc-leds.rules"
   install -d -m 755 "$CHROOT_DIR/etc/sudoers.d"
   install -m 440 "$ROOT_DIR/config/sudoers.d/gvc-live" "$CHROOT_DIR/etc/sudoers.d/gvc-live"
   chroot "$CHROOT_DIR" visudo -cf /etc/sudoers.d/gvc-live

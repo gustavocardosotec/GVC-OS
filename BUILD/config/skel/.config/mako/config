@@ -1,0 +1,28 @@
+# GVC OS 2.0 - notificações (mako). Cada notificação nova toca o som "message-new-instant".
+# Para silenciar só os sons: gvc-sound off   (as notificações continuam aparecendo).
+font=Inter 10
+anchor=top-right
+layer=overlay
+margin=44,14,14,14
+width=360
+height=140
+padding=14
+border-size=1
+border-radius=14
+border-color=#2A354D
+background-color=#1A2234F2
+text-color=#F3F6FC
+progress-color=over #2563EB
+icons=1
+max-icon-size=40
+default-timeout=6000
+on-notify=exec gvc-sound message-new-instant
+
+[urgency=low]
+default-timeout=4000
+on-notify=none
+
+[urgency=critical]
+border-color=#DC2626
+default-timeout=0
+on-notify=exec gvc-sound dialog-warning

@@ -5,6 +5,12 @@ mkdir -p "$HOME/.cache"
 # Ambiente para serviços D-Bus / systemd --user
 dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE >/dev/null 2>&1 &
 
+# Tema de janelas estilo macOS (botões coloridos, sem borda): instala, recarrega o labwc e garante a barra própria do Chrome
+gvc-windeco install >/dev/null 2>&1 || true
+gvc-windeco chrome >/dev/null 2>&1 || true
+# Scroll Lock: LED e indicador da barra começam desligados e em sincronia
+gvc-scrolllock sync >/dev/null 2>&1 || true
+
 # Telas: restaura o layout salvo (posição, principal, rotação, Hz). Em outro PC (nomes de saída diferentes) usa o automático.
 gvc-display restore >>"$HOME/.cache/gvc-display.log" 2>&1 || true
 
@@ -22,6 +28,16 @@ gvc-wallpaper start >/dev/null 2>&1 || true
 # Diálogos gráficos de autorização para rede e tarefas administrativas.
 if command -v lxqt-policykit-agent >/dev/null 2>&1; then
   lxqt-policykit-agent >/dev/null 2>&1 &
+fi
+
+# Sons do sistema: o som de login toca já (espera o PipeWire subir) e o monitor cuida de USB, carregador,
+# bateria fraca e rede. Desligue tudo com `gvc-sound off`.
+gvc-sound desktop-login >/dev/null 2>&1 &
+setsid gvc-sound-watch >>"$HOME/.cache/gvc-sound.log" 2>&1 </dev/null &
+
+# Notificações (notify-send, aplicativos): o mako mostra o aviso e toca o som de mensagem nova.
+if command -v mako >/dev/null 2>&1; then
+  setsid mako >>"$HOME/.cache/gvc-mako.log" 2>&1 </dev/null &
 fi
 
 # Tela de boas-vindas sem senha. Enter/clique continua; após 8 segundos entra automaticamente.

@@ -255,6 +255,7 @@ class Trash:
             return self.msg.config(text="A lixeira já está vazia.")
         if not T.confirm(self.root, "Esvaziar lixeira", f"Excluir permanentemente todos os {len(self.items)} itens?"):
             return
+        T.sound("trash-empty")
         for i in self.items:
             purge(i)
         self.msg.config(text="✓ Lixeira esvaziada.")

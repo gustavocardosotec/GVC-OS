@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# gvc-volumectl - volume com som de confirmação (teclas de volume do teclado).
+# Uso: gvc-volumectl up|down|mute
+set -u
+case "${1:-}" in
+  up)   pactl set-sink-mute @DEFAULT_SINK@ 0 2>/dev/null; pactl set-sink-volume @DEFAULT_SINK@ +5% 2>/dev/null ;;
+  down) pactl set-sink-volume @DEFAULT_SINK@ -5% 2>/dev/null ;;
+  mute) pactl set-sink-mute @DEFAULT_SINK@ toggle 2>/dev/null ;;
+  *) echo "Uso: gvc-volumectl up|down|mute" >&2; exit 2 ;;
+esac
+# Não deixa o volume passar de 100% pelo teclado.
+cur="$(pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null | grep -oE '[0-9]+%' | head -n1 | tr -d %)"
+if [ -n "${cur:-}" ] && [ "$cur" -gt 100 ] 2>/dev/null; then pactl set-sink-volume @DEFAULT_SINK@ 100% 2>/dev/null; fi
+# O som de teste só toca quando o áudio não está mudo (ao silenciar, silêncio).
+if ! pactl get-sink-mute @DEFAULT_SINK@ 2>/dev/null | grep -qiE 'yes|sim'; then
+  gvc-sound audio-volume-change
+fi
+exit 0

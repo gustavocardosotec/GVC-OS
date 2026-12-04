@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# gvc-trash - lixeira na dock (ícone muda quando há itens). Uso: gvc-trash icon|open|empty|menu
+set -u
+files="${XDG_DATA_HOME:-$HOME/.local/share}/Trash/files"
+icons="${GVC_ICON_DIR:-/usr/share/gvc-os/icons}/apps"
+anim="${XDG_RUNTIME_DIR:-/tmp}/gvc-trash-frame"
+case "${1:-open}" in
+  icon)
+    if [ -r "$anim" ]; then cat "$anim"; exit 0; fi
+    if [ -n "$(ls -A "$files" 2>/dev/null)" ]; then echo "$icons/GVC_Trash_Full.png"; else echo "$icons/GVC_Trash.png"; fi ;;
+  open) exec gvc-app gvc-trash ;;
+  empty)
+    if [ -z "$(ls -A "$files" 2>/dev/null)" ]; then notify-send "Lixeira" "A Lixeira já está vazia." 2>/dev/null; exit 0; fi
+    ans="$(printf 'Esvaziar Lixeira\nCancelar\n' | wofi --dmenu --prompt "Excluir tudo para sempre?" --lines 2 2>/dev/null)" || exit 0
+    [ "$ans" = "Esvaziar Lixeira" ] || exit 0
+    gvc-sound trash-empty
+    # Animação: sacode, tomba e derrama, volta vazia. O Waybar redesenha o ícone a cada sinal; para não "pular"
+    # quadros em máquina lenta, usamos quadros pré-reduzidos (decodificação barata) e o quadro mostrado depende
+    # do tempo decorrido (se um redesenho atrasar, o quadro seguinte é o do momento certo, e a animação dura sempre o mesmo).
+    cache="${XDG_CACHE_HOME:-$HOME/.cache}/gvc-os/trash-frames"
+    if [ ! -f "$cache/.ok" ]; then
+      mkdir -p "$cache" && python3 - "$icons/trash-anim" "$cache" <<'PY' && : > "$cache/.ok"
+import glob, os, sys
+from PIL import Image
+src, dst = sys.argv[1:3]
+for f in sorted(glob.glob(os.path.join(src, "*.png"))):
+    im = Image.open(f).convert("RGBA")
+    im.thumbnail((128, 128), Image.LANCZOS)
+    im.save(os.path.join(dst, os.path.basename(f)), optimize=False)
+PY
+    fi
+    dir="$cache"; [ -f "$cache/.ok" ] || dir="$icons/trash-anim"
+    frames=("$dir"/[0-9]*.png); n=${#frames[@]}; frame_ns=90000000; empty_at=11; emptied=0; last=-1
+    start=$(date +%s%N)
+    while :; do
+      idx=$(( ($(date +%s%N) - start) / frame_ns ))
+      [ "$idx" -lt "$n" ] || break
+      if [ "$idx" != "$last" ]; then
+        last=$idx
+        printf '%s\n' "${frames[$idx]}" > "$anim.tmp" && mv -f "$anim.tmp" "$anim"
+        pkill -RTMIN+9 waybar 2>/dev/null
+      fi
+      if [ "$emptied" = 0 ] && [ "$idx" -ge "$empty_at" ]; then
+        emptied=1   # o esvaziamento real roda em segundo plano e não trava os quadros
+        ( gio trash --empty 2>/dev/null || rm -rf "$files"/* "${files%/files}/info"/* 2>/dev/null ) &
+      fi
+      sleep 0.02
+    done
+    [ "$emptied" = 1 ] || { gio trash --empty 2>/dev/null || rm -rf "$files"/* "${files%/files}/info"/* 2>/dev/null; }
+    wait
+    rm -f "$anim" "$anim.tmp"; pkill -RTMIN+9 waybar 2>/dev/null
+    notify-send "Lixeira" "Lixeira esvaziada." 2>/dev/null || true ;;
+  menu)
+    ans="$(printf 'Abrir Lixeira\nEsvaziar Lixeira\n' | wofi --dmenu --prompt "Lixeira" --lines 2 2>/dev/null)" || exit 0
+    case "$ans" in "Abrir Lixeira") exec gvc-trash open ;; "Esvaziar Lixeira") exec gvc-trash empty ;; esac ;;
+  *) echo "Uso: gvc-trash icon|open|empty|menu" >&2; exit 2 ;;
+esac

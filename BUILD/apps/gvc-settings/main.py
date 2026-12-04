@@ -51,7 +51,7 @@ def product_version():
                 return version
         except (OSError, ValueError, TypeError):
             continue
-    return "1.3.1"
+    return "2.0"
 
 PAGES = (
     ("home", "Início", "gvc-menu", "resumo página inicial recomendações"),
@@ -260,6 +260,17 @@ def current_network():
             break
     label = "Conectada" if "connected" in state.casefold() else state.capitalize()
     return f"{label} · {connection}" if connection else label
+
+
+SOUND_CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "gvc-os", "sounds")
+
+
+def system_sounds_enabled():
+    try:
+        with open(SOUND_CONF, encoding="utf-8") as fh:
+            return fh.read().strip() != "off"
+    except OSError:
+        return True
 
 
 def current_volume():
@@ -823,6 +834,13 @@ class SettingsWindow:
         mute = self.button("Alternar mudo", self.toggle_mute)
         audio.pack_start(self.row("Volume de saída", "O controle usa o dispositivo de áudio padrão do sistema.", self.audio_slider), False, False, 0)
         audio.pack_start(mute, False, False, 0)
+        sounds_switch = Gtk.Switch()
+        sounds_switch.set_active(system_sounds_enabled())
+        sounds_switch.set_valign(Gtk.Align.CENTER)
+        sounds_switch.set_halign(Gtk.Align.END)
+        sounds_switch.connect("notify::active", self.on_system_sounds_toggled)
+        audio.pack_start(self.row("Sons do sistema", "Login, notificações, lixeira, USB, carregador e bateria fraca.", sounds_switch), False, False, 0)
+        audio.pack_start(self.button("Ouvir o som de notificação", lambda *_: run_cmd(["gvc-sound", "message-new-instant"], 2)), False, False, 0)
         audio.pack_start(
             self.button("Gerenciar microfone e dispositivos de áudio", lambda *_: self.launch_command("pavucontrol")),
             False, False, 0,
@@ -1509,6 +1527,11 @@ class SettingsWindow:
         run_cmd(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{value}%"], 2)
         if hasattr(self, "home_audio_value"):
             self.refresh_home()
+
+    def on_system_sounds_toggled(self, switch, _param):
+        run_cmd(["gvc-sound", "on" if switch.get_active() else "off"], 3)
+        if switch.get_active():
+            run_cmd(["gvc-sound", "message-new-instant"], 2)
 
     def toggle_mute(self, *_args):
         result = run_cmd(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"], 3)

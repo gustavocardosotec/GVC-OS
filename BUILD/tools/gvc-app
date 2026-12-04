@@ -25,4 +25,24 @@ if [ ! -f "$app_dir/main.py" ]; then
 fi
 
 cd "$app_dir"
-exec python3 "$app_dir/main.py" "$@"
+# Apps Tk (X11) nascem com a classe de janela "Tk", e a barra superior mostraria "Tk" para todos. O shim abaixo
+# dá a cada app a própria classe (o identificador do app), sem alterar o código dele.
+export GVC_APP_ID="$app_id" GVC_APP_DIR="$app_dir"
+exec python3 -c '
+import os, runpy, sys
+app_id, app_dir = os.environ["GVC_APP_ID"], os.environ["GVC_APP_DIR"]
+try:
+    import tkinter
+    _orig = tkinter.Tk.__init__
+    def _init(self, screenName=None, baseName=None, className="Tk", *a, **k):
+        if not className or className == "Tk":
+            className = app_id
+        _orig(self, screenName, baseName, className, *a, **k)
+    tkinter.Tk.__init__ = _init
+except Exception:
+    pass
+main = os.path.join(app_dir, "main.py")
+sys.path.insert(0, app_dir)
+sys.argv = [main] + sys.argv[1:]
+runpy.run_path(main, run_name="__main__")
+' "$@"

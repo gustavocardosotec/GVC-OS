@@ -2,6 +2,7 @@
 Cada app carrega uma cópia local deste arquivo para manter isolamento total."""
 import json
 import os
+import subprocess
 import tkinter as tk
 from tkinter import ttk
 
@@ -197,6 +198,16 @@ def toast(root, msg, ms=1600):
     t.after(ms, t.destroy)
 
 
+def sound(name):
+    """Toca um som do sistema (gvc-sound). Nunca falha nem trava: sem som ou sem a ferramenta, não faz nada."""
+    try:
+        subprocess.Popen(["gvc-sound", name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         stdin=subprocess.DEVNULL, start_new_session=True)
+    except Exception:
+        pass
+
+
 def confirm(root, title, msg):
     from tkinter import messagebox
+    sound("dialog-information")
     return messagebox.askyesno(title, msg, parent=root)

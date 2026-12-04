@@ -6,13 +6,13 @@
 #  Uso:  bash COMPILAR.sh [manter] [--sem-deps]
 #    manter     reaproveita cache e nao apaga a pasta temporaria
 #    --sem-deps nao instala pacotes (use se ja tem tudo)
-#  Resultado: ISO/GVC-OS_v1.3.1_amd64.iso (+ .sha256 e compilacao.log)
+#  Resultado: ISO/GVC-OS_amd64.iso (+ .sha256 e compilacao.log)
 # =====================================================================
 set -Eeuo pipefail
 
 ORIG_ARGS=("$@")
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SRC=""; DEST="$AQUI/ISO"; NOME="GVC-OS_v1.3.1_amd64.iso"; MANTER=0; DEPS=1
+SRC=""; DEST="$AQUI/ISO"; NOME="GVC-OS_amd64.iso"; MANTER=0; DEPS=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --src) SRC="$2"; shift 2;;

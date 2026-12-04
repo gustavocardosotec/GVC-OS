@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# gvc-appmenu - menus da barra superior (Arquivo, Editar, Exibir, Ir, Janela, Ajuda).
+# Cada menu pode ser trocado por um arquivo do usuário em ~/.config/gvc-os/menus/<menu>.menu
+# (arquivo, editar, exibir, ir, janela, ajuda), uma ação por linha no formato:  Rótulo|comando
+# Exemplo (arquivo.menu):   Nova planilha|gvc-sheets
+#                           Abrir Downloads|gvc-explorer "$HOME/Downloads"
+# Sem o arquivo, valem os menus padrão abaixo.
+set -u
+pick() { wofi --dmenu --prompt "$1" --lines "$2" --insensitive 2>/dev/null; }
+user_menu() {
+  local f="$HOME/.config/gvc-os/menus/$1.menu" label cmd n
+  [ -s "$f" ] || return 1
+  n="$(grep -c '|' "$f")"; [ "$n" -gt 0 ] || return 1
+  label="$(grep '|' "$f" | cut -d'|' -f1 | pick "${1^}" "$n")" || exit 0
+  [ -n "$label" ] || exit 0
+  cmd="$(grep '|' "$f" | awk -F'|' -v l="$label" '$1 == l { print substr($0, length($1) + 2); exit }')"
+  [ -n "$cmd" ] && setsid sh -c "$cmd" >/dev/null 2>&1 </dev/null &
+  exit 0
+}
+user_menu "${1:-}" || true
+case "${1:-}" in
+  arquivo) c="$(printf 'Novo GVC Explorer\nNovo terminal (GVC COMANDS)\nCapturar tela\nBloquear tela\nDesligar...\n' | pick Arquivo 5)" || exit 0
+    case "$c" in "Novo GVC Explorer") gvc-explorer & ;; "Novo terminal"*) gvc-comands & ;; "Capturar tela") gvc-app gvc-screenshot & ;; "Bloquear tela") gvc-lock-screen & ;; "Desligar...") gvc-power & ;; esac ;;
+  editar) c="$(printf 'Histórico da área de transferência\nGerenciador de senhas\n' | pick Editar 2)" || exit 0
+    case "$c" in Hist*) gvc-app gvc-clipboard & ;; Ger*) gvc-app gvc-passwords & ;; esac ;;
+  exibir) c="$(printf 'Alternar tema claro/escuro\nMostrar a área de trabalho\nLupa\nConfigurações de telas\n' | pick Exibir 4)" || exit 0
+    case "$c" in Alternar*) gvc-theme toggle & ;; Mostrar*) gvc-desktop show 2>/dev/null & ;; Lupa) gvc-app gvc-magnifier & ;; Config*) gvc-settings --menu devices & ;; esac ;;
+  ir) c="$(printf 'Pasta pessoal\nDocumentos\nDownloads\nImagens\nÁrea de Trabalho\nLixeira\n' | pick Ir 6)" || exit 0
+    case "$c" in "Pasta pessoal") gvc-explorer "$HOME" & ;; Documentos) gvc-explorer "$(xdg-user-dir DOCUMENTS)" & ;; Downloads) gvc-explorer "$(xdg-user-dir DOWNLOAD)" & ;; Imagens) gvc-explorer "$(xdg-user-dir PICTURES)" & ;; "Área"*) gvc-explorer "$(xdg-user-dir DESKTOP)" & ;; Lixeira) gvc-trash open & ;; esac ;;
+  janela) c="$(printf 'Alternar entre janelas (Alt+Tab)\nGerenciador de tarefas\nMenu Iniciar\n' | pick Janela 3)" || exit 0
+    case "$c" in Ger*) gvc-app gvc-task-manager & ;; Menu*) gvc-menu & ;; esac ;;
+  ajuda) c="$(printf 'Atalhos do teclado\nSobre o GVC OS\nConfigurações\n' | pick Ajuda 3)" || exit 0
+    case "$c" in Atalhos*) gvc-app gvc-shortcuts & ;; Sobre*) gvc-about & ;; Config*) gvc-settings & ;; esac ;;
+esac

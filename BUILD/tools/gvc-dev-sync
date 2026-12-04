@@ -36,6 +36,7 @@ for required in build/build.sh tools/gvc-dock tools/gvc-desktop-setup tools/gvc-
     config/themes/labwc-dark.themerc config/themes/labwc-light.themerc \
     config/applications/gvc-songs.desktop apps/gvc-work/gvc_common.py apps/gvc-work/gvc_songs.py \
     apps/gvc-settings/main.py apps/gvc-files/app.json apps/gvc-files/main.py apps/version.json \
+    tools/gvc-sound tools/gvc-sound-watch tools/gvc-volumectl assets/sounds/gvc/index.theme assets/sounds/gvc/stereo/desktop-login.ogg \
     assets/icons/apps/GVC_Songs.png assets/icons/GVC/index.theme assets/work/GVC_Songs.png; do
   [ -f "$SOURCE/$required" ] || { echo "Checkout GVC OS inválido: falta $required" >&2; exit 1; }
 done
@@ -104,6 +105,11 @@ install -d /usr/share/gvc-os/themes /usr/share/gvc-os/icons/apps /usr/share/icon
   /usr/lib/gvc-settings /usr/share/gvc-work/payload/assets/work /usr/share/gvc-work/payload/config/applications \
   /usr/share/gvc-work/payload/tools
 cp -a "$SOURCE/config/themes/." /usr/share/gvc-os/themes/
+install -d /usr/share/sounds/gvc
+cp -a "$SOURCE/assets/sounds/gvc/." /usr/share/sounds/gvc/
+if [ -f "$SOURCE/config/skel/.config/mako/config" ] && [ ! -e "$REAL_HOME/.config/mako/config" ]; then
+  install -D -o "$REAL_USER" -g "$(id -gn "$REAL_USER")" -m 644 "$SOURCE/config/skel/.config/mako/config" "$REAL_HOME/.config/mako/config"
+fi
 find "$SOURCE/assets/icons" -maxdepth 1 -type f -name '*.png' -exec install -m 644 {} /usr/share/gvc-os/icons/ \;
 cp -a "$SOURCE/assets/icons/apps/." /usr/share/gvc-os/icons/apps/
 cp -a "$SOURCE/assets/icons/hicolor/." /usr/share/icons/hicolor/

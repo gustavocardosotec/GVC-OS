@@ -5,5 +5,5 @@
   "exec": "python3 main.py",
   "category": "Internet",
   "description": "Leitor de notícias RSS com categorias e modo leitura",
-  "version": "1.3.1"
+  "version": "2.0"
 }

@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# gvc-scrolllock - liga/desliga o LED Scroll Lock dos teclados (o teclado RGB liga/desliga o RGB por ele).
+#   gvc-scrolllock [toggle|on|off]   alterna / liga / desliga
+#   gvc-scrolllock status            imprime 1 (ligado) ou 0
+#   gvc-scrolllock icon              caminho do ícone da barra superior
+#   gvc-scrolllock sync              desliga no início da sessão, para LED e barra começarem iguais
+#   gvc-scrolllock doctor            diagnóstico: LEDs encontrados, permissão de escrita, grupos, regra udev
+# A fonte da verdade é o próprio LED (/sys/class/leds/*scrolllock); o arquivo de estado só vale quando nenhum LED existe.
+set -u
+state_dir="$HOME/.cache/gvc-os"; mkdir -p "$state_dir"
+state_file="$state_dir/scrolllock"
+
+leds() { ls -d /sys/class/leds/*scrolllock 2>/dev/null || true; }
+
+current() {
+  local led v
+  for led in $(leds); do
+    v="$(cat "$led/brightness" 2>/dev/null || true)"
+    if [ -n "$v" ]; then [ "$v" -gt 0 ] 2>/dev/null && echo 1 || echo 0; return; fi
+  done
+  [ "$(cat "$state_file" 2>/dev/null || echo 0)" = 1 ] && echo 1 || echo 0
+}
+
+refresh_bar() { pkill -RTMIN+8 waybar 2>/dev/null || true; }
+
+set_leds() {
+  # Escreve em todos os LEDs; devolve 0 se pelo menos um aceitou (confirmado pela leitura de volta)
+  local new="$1" led name okc=0 got
+  for led in $(leds); do
+    name="$(basename "$led")"
+    if [ -w "$led/brightness" ]; then echo "$new" > "$led/brightness" 2>/dev/null || true
+    else brightnessctl -q -d "$name" set "$new" >/dev/null 2>&1 || true; fi
+    got="$(cat "$led/brightness" 2>/dev/null || echo x)"
+    if { [ "$new" = 1 ] && [ "$got" != 0 ] && [ "$got" != x ]; } || { [ "$new" = 0 ] && [ "$got" = 0 ]; }; then okc=$((okc + 1)); fi
+  done
+  [ "$okc" -gt 0 ]
+}
+
+warn_once() {
+  [ -e "$state_dir/scrolllock-warned" ] && return 0
+  : > "$state_dir/scrolllock-warned"
+  notify-send "Scroll Lock" "$1" 2>/dev/null || true
+}
+
+apply() {
+  local new="$1" have_leds
+  have_leds="$(leds)"
+  echo "$new" > "$state_file"
+  if [ -z "$have_leds" ]; then
+    warn_once "Este teclado não expõe o LED Scroll Lock ao sistema. Rode 'gvc-scrolllock doctor' no terminal."
+  elif ! set_leds "$new"; then
+    warn_once "Sem permissão para acionar o LED do teclado. Rode 'gvc-scrolllock doctor' no terminal."
+  fi
+  refresh_bar
+}
+
+case "${1:-toggle}" in
+  icon)
+    if [ "$(current)" = 1 ]; then echo /usr/share/gvc-os/icons/bar-keyboard-on.png
+    else echo /usr/share/gvc-os/icons/bar-keyboard-off.png; fi ;;
+  status) current ;;
+  on)  apply 1 ;;
+  off) apply 0 ;;
+  sync) apply 0 ;;
+  doctor)
+    echo "LEDs Scroll Lock:"; l="$(leds)"
+    if [ -z "$l" ]; then echo "  nenhum em /sys/class/leds. O teclado não expõe esse LED (alguns teclados RGB só aceitam o driver do fabricante)."; fi
+    for led in $l; do
+      printf '  %s  escrita: %s  valor: %s\n' "$led" "$([ -w "$led/brightness" ] && echo sim || echo NAO)" "$(cat "$led/brightness" 2>/dev/null)"
+    done
+    echo "Grupos do usuário: $(id -nG)"
+    ls /etc/udev/rules.d/*gvc-leds* /usr/lib/udev/rules.d/*brightness*.rules /lib/udev/rules.d/*brightness*.rules 2>/dev/null | sed 's/^/  regra udev: /'
+    echo "Se a escrita estiver como NAO: o usuário precisa estar no grupo 'video' e a regra 90-gvc-leds.rules deve existir"
+    echo "(sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=leds), ou faça logout/login." ;;
+  toggle|*) apply $((1 - $(current))) ;;
+esac
