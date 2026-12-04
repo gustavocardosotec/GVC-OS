@@ -6,7 +6,19 @@
 #                           Abrir Downloads|gvc-explorer "$HOME/Downloads"
 # Sem o arquivo, valem os menus padrão abaixo.
 set -u
-pick() { wofi --dmenu --prompt "$1" --lines "$2" --insensitive 2>/dev/null; }
+pick() {
+  local x=36
+  case "$1" in
+    Arquivo) x=36 ;;
+    Editar) x=104 ;;
+    Exibir) x=159 ;;
+    Ir) x=214 ;;
+    Janela) x=245 ;;
+    Ajuda) x=307 ;;
+  esac
+  wofi --dmenu --prompt "$1" --lines "$2" --insensitive \
+    --width 310 --height 300 --location top_left --xoffset "$x" --yoffset 36 2>/dev/null
+}
 user_menu() {
   local f="$HOME/.config/gvc-os/menus/$1.menu" label cmd n
   [ -s "$f" ] || return 1

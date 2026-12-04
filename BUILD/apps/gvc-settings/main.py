@@ -29,14 +29,15 @@ REDUCE_TRANSPARENCY_FILE = CONFIG_DIR / "reduce-transparency"
 LOCK_READY_FILE = CONFIG_DIR / "lock-ready"
 AUTO_LOCK_FILE = CONFIG_DIR / "auto-lock-minutes"
 APP_ID = "gvc-settings"
-VERSION_FILES = (Path("/opt/gvc/version.json"), Path(__file__).resolve().parent.parent / "version.json")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from gvc_version import get_product_version
 
 
 DESKTOP_CONF = Path.home() / ".config" / "gvc-os" / "desktop.json"
 
 
 def desktop_setting(key):
-    defaults = {"show_trash": True, "show_home": False, "show_icons": True}
+    defaults = {"show_trash": False, "show_home": False, "show_icons": True}
     try:
         return bool(json.loads(DESKTOP_CONF.read_text(encoding="utf-8")).get(key, defaults[key]))
     except (OSError, ValueError):
@@ -44,14 +45,7 @@ def desktop_setting(key):
 
 
 def product_version():
-    for source in VERSION_FILES:
-        try:
-            version = str(json.loads(source.read_text(encoding="utf-8")).get("version", ""))
-            if version:
-                return version
-        except (OSError, ValueError, TypeError):
-            continue
-    return "2.1.1"
+    return get_product_version()
 
 PAGES = (
     ("home", "Início", "gvc-menu", "resumo página inicial recomendações"),
@@ -308,8 +302,17 @@ class SettingsWindow:
         self.updating_switch = False
 
         self.window = Gtk.Window(title="Configurações")
-        self.window.set_default_size(1180, 760)
-        self.window.set_size_request(900, 600)
+        try:
+            display = Gdk.Display.get_default()
+            monitor = display.get_monitor(max(0, display.get_primary_monitor()))
+            geometry = monitor.get_geometry()
+            width = min(1120, max(640, int(geometry.width * 0.86)))
+            height = min(760, max(440, int(geometry.height * 0.86)))
+        except Exception:
+            width, height = 1040, 700
+        width, height = max(820, width), max(520, height)
+        self.window.set_default_size(width, height)
+        self.window.set_size_request(min(820, width), min(520, height))
         self.window.set_position(Gtk.WindowPosition.CENTER)
         self.window.set_icon_name("gvc-settings")
         self.window.get_style_context().add_class("gvc-settings")
@@ -669,22 +672,24 @@ class SettingsWindow:
         storage.pack_start(self.row("Memória", memory), False, False, 0)
         content.pack_start(storage, False, False, 0)
 
-        hardware = self.card(
-            "Componentes do computador",
-            "Relatório detectado nesta máquina: processador, placa-mãe, vídeo, discos, rede e USB.",
-        )
-        details = Gtk.TextView()
-        details.set_editable(False)
-        details.set_cursor_visible(False)
-        details.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
-        details.set_monospace(True)
-        details.set_size_request(-1, 300)
-        details.get_buffer().set_text(self.hardware_details())
-        details_scroll = Gtk.ScrolledWindow()
-        details_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        details_scroll.set_size_request(-1, 300)
-        details_scroll.add(details)
-        hardware.pack_start(details_scroll, False, False, 4)
+        hardware = self.card("Componentes do computador", "Resumo dos componentes principais detectados neste dispositivo.")
+        for icon_name, title, detail in self.hardware_details():
+            icon = Gtk.Image.new_from_icon_name(icon_name, Gtk.IconSize.DIALOG)
+            icon.set_pixel_size(28)
+            text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+            heading = Gtk.Label(label=title, xalign=0)
+            heading.get_style_context().add_class("settings-row-title")
+            value = Gtk.Label(label=detail, xalign=0)
+            value.set_line_wrap(True)
+            value.get_style_context().add_class("settings-card-subtitle")
+            text.pack_start(heading, False, False, 0)
+            text.pack_start(value, False, False, 0)
+            component = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+            component.set_margin_top(5)
+            component.set_margin_bottom(5)
+            component.pack_start(icon, False, False, 0)
+            component.pack_start(text, True, True, 0)
+            hardware.pack_start(component, False, False, 0)
         content.pack_start(hardware, False, False, 0)
 
         power = self.card("Energia e sessão", "Desligue ou reinicie o dispositivo com segurança.")
@@ -710,21 +715,68 @@ class SettingsWindow:
             return "Dados de memória indisponíveis"
 
     @staticmethod
+    @staticmethod
     def hardware_details():
-        sections = []
-        for title, command in (
-            ("Processador", ["lscpu"]),
-            ("Placa-mãe, BIOS e fabricante", ["sh", "-c", "for f in sys_vendor product_name board_name bios_vendor bios_version; do p=/sys/class/dmi/id/$f; [ ! -r $p ] || printf '%s: %s\\n' \"$f\" \"$(cat \"$p\")\"; done"]),
-            ("Vídeo, chipset, som e controladores PCI", ["lspci", "-nnk"]),
-            ("Discos e partições", ["lsblk", "-o", "NAME,MODEL,SIZE,TYPE,FSTYPE,MOUNTPOINTS"]),
-            ("USB", ["lsusb"]),
-            ("Interfaces e endereços de rede", ["ip", "-brief", "address"]),
-            ("Áudio detectado", ["wpctl", "status"]),
-        ):
-            result = run_cmd(command, 8)
-            if result.returncode == 0 and result.stdout.strip():
-                sections.append(f"{title}\n{result.stdout.strip()}")
-        return "\n\n".join(sections) if sections else "Os detalhes do hardware não estão disponíveis nesta sessão."
+        rows = []
+        cpu = run_cmd(["lscpu"], 5)
+        cpu_values = {}
+        if cpu.returncode == 0:
+            for line in cpu.stdout.splitlines():
+                key, sep, value = line.partition(":")
+                if sep:
+                    cpu_values[key.strip()] = value.strip()
+        model = (cpu_values.get("Model name") or cpu_values.get("Model") or cpu_values.get("Hardware")
+                 or "Processador não identificado")
+        threads = cpu_values.get("CPU(s)", str(os.cpu_count() or 1))
+        frequency = cpu_values.get("CPU max MHz") or cpu_values.get("CPU MHz") or ""
+        try:
+            if not frequency:
+                mhz = int(Path("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq").read_text().strip()) / 1000
+                frequency = f"{mhz:.0f}"
+            freq_text = f" · até {float(frequency):g} MHz"
+        except (OSError, ValueError):
+            freq_text = ""
+        rows.append(("utilities-system-monitor-symbolic", "Processador", f"{model} · {threads} threads{freq_text}"))
+
+        memory = {}
+        try:
+            for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
+                key, _, rest = line.partition(":")
+                if key in {"MemTotal", "MemAvailable"}:
+                    memory[key] = int(rest.strip().split()[0]) * 1024
+        except (OSError, ValueError, IndexError):
+            memory = {}
+        size_text = f"{memory['MemTotal'] / (1024 ** 3):.1f} GB" if "MemTotal" in memory else "Quantidade indisponível"
+        dmi = run_cmd(["sudo", "-n", "/usr/sbin/dmidecode", "--type", "memory"], 5)
+        mem_types, speeds = set(), set()
+        if dmi.returncode == 0:
+            for line in dmi.stdout.splitlines():
+                key, sep, value = line.strip().partition(":")
+                value = value.strip() if sep else ""
+                if key == "Type" and value and value not in {"Unknown", "Other"}:
+                    mem_types.add(value)
+                elif key in {"Speed", "Configured Memory Speed"} and value and value != "Unknown":
+                    speeds.add(value)
+        memory_parts = [size_text]
+        if mem_types:
+            memory_parts.append("/".join(sorted(mem_types)))
+        if speeds:
+            memory_parts.append("/".join(sorted(speeds)))
+        elif not mem_types:
+            memory_parts.append("tipo e velocidade não informados pelo firmware")
+        rows.append(("media-floppy-symbolic", "Memória RAM", " · ".join(memory_parts)))
+
+        video = run_cmd(["lspci", "-nn"], 5)
+        gpu_lines = [line.split(": ", 1)[-1].split(" [", 1)[0] for line in video.stdout.splitlines()
+                     if re.search(r"VGA compatible controller|3D controller|Display controller", line, re.I)]
+        rows.append(("video-display-symbolic", "Placa de vídeo",
+                     " · ".join(gpu_lines) if gpu_lines else "Placa de vídeo não identificada"))
+        disks = run_cmd(["lsblk", "-dn", "-o", "MODEL,SIZE,TYPE"], 5)
+        disk_lines = [" ".join(line.split()[:-1]) for line in disks.stdout.splitlines()
+                      if line.split() and line.split()[-1] == "disk"]
+        rows.append(("drive-harddisk-symbolic", "Armazenamento",
+                     " · ".join(disk_lines) if disk_lines else "Unidades de armazenamento não identificadas"))
+        return rows
 
     def read_displays(self):
         if not shutil.which("wlr-randr"):
@@ -1028,7 +1080,7 @@ class SettingsWindow:
 
         layout_card = self.card(
             "Organizar telas",
-            "Clique em uma tela para selecioná-la. Arraste para encaixar ao lado de outra, como no Windows.",
+            "Escolha se quer estender a área de trabalho ou duplicar a imagem. Também pode arrastar as telas para posicioná-las.",
         )
         self.dp_area = Gtk.DrawingArea()
         self.dp_area.set_size_request(-1, 300)
@@ -1045,6 +1097,8 @@ class SettingsWindow:
         actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         actions.pack_start(self.button("Identificar", lambda *_: self.dp_identify()), False, False, 0)
         actions.pack_start(self.button("Atualizar lista", lambda *_: self.dp_refresh()), False, False, 0)
+        actions.pack_start(self.button("Estender telas", lambda *_: self.dp_extend()), False, False, 0)
+        actions.pack_start(self.button("Duplicar telas", lambda *_: self.dp_duplicate()), False, False, 0)
         actions.pack_end(self.button("Aplicar", lambda *_: self.dp_apply(), primary=True), False, False, 0)
         actions.pack_end(self.button("Descartar alterações", lambda *_: self.dp_refresh()), False, False, 0)
         layout_card.pack_start(actions, False, False, 4)
@@ -1348,6 +1402,57 @@ class SettingsWindow:
         return False
 
     # --- ações ---------------------------------------------------------------
+    def dp_extend(self):
+        enabled = [name for name, cfg in self.dp_layout.items() if cfg["enabled"]]
+        if not enabled:
+            return
+        primary = self.dp_primary if self.dp_primary in enabled else enabled[0]
+        order = [primary] + [name for name in self.dp_layout if name in enabled and name != primary]
+        x = 0
+        for name in order:
+            self.dp_layout[name]["x"] = x
+            self.dp_layout[name]["y"] = 0
+            width, _height = self.dp_size(name)
+            x += width
+        self.dp_selected = primary
+        self.dp_build_props()
+        self.dp_area.queue_draw()
+
+    def dp_duplicate(self):
+        enabled = [name for name, cfg in self.dp_layout.items() if cfg["enabled"]]
+        if len(enabled) < 2:
+            self.message("Duplicar telas", "Conecte pelo menos dois monitores para duplicar a imagem.")
+            return
+        primary = self.dp_primary if self.dp_primary in enabled else enabled[0]
+        options = sorted(self.dp_modes(primary), key=lambda mode: (mode["w"] * mode["h"], float(mode["hz"])), reverse=True)
+        chosen = None
+        for candidate in options:
+            matched = {primary: candidate["value"]}
+            candidate_hz = float(candidate["hz"])
+            for name in enabled:
+                if name == primary:
+                    continue
+                same_resolution = [mode for mode in self.dp_modes(name)
+                                   if mode["w"] == candidate["w"] and mode["h"] == candidate["h"]
+                                   and abs(float(mode["hz"]) - candidate_hz) <= 0.51]
+                if not same_resolution:
+                    break
+                best = min(same_resolution, key=lambda mode: abs(float(mode["hz"]) - candidate_hz))
+                matched[name] = best["value"]
+            if len(matched) == len(enabled):
+                chosen = matched
+                break
+        if chosen is None:
+            self.message("Não há modo comum", "Os monitores não anunciam uma resolução e frequência compatíveis para duplicar.", True)
+            return
+        origin = self.dp_layout[primary]
+        for name in enabled:
+            self.dp_layout[name]["x"], self.dp_layout[name]["y"] = origin["x"], origin["y"]
+            self.dp_layout[name]["mode"] = chosen[name]
+        self.dp_selected = primary
+        self.dp_build_props()
+        self.dp_area.queue_draw()
+
     def dp_identify(self):
         subprocess.Popen(["gvc-display", "identify"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          start_new_session=True)

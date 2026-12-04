@@ -2,7 +2,7 @@
 # gvc-windeco - decoração das janelas do GVC OS (labwc): botões coloridos, tema e diagnóstico.
 #   gvc-windeco install   instala o tema GVC (botões SVG; em labwc antigo, botões xbm) e recarrega o labwc
 #   gvc-windeco doctor    mostra versão do labwc, arquivos do tema e o que pode estar errado
-#   gvc-windeco chrome    garante que o Chrome desenhe a própria barra (a única que aparece nele)
+#   gvc-windeco chrome    faz Chrome e Chromium usarem a decoração de janelas do GVC OS
 # O labwc só lê botões SVG/PNG a partir da versão 0.7. Abaixo disso usamos botões xbm (monocromáticos, coloridos
 # pelo themerc) para os botões nunca sumirem nem ficarem pretos.
 set -u
@@ -84,10 +84,12 @@ cmd_install() {
 }
 
 cmd_chrome() {
-  # O labwc não desenha barra no Chrome (regra serverDecoration=no); o Chrome precisa desenhar a dele.
-  # Só mexe nos arquivos quando o Chrome não está aberto (ele reescreve as preferências ao fechar).
-  pgrep -x chrome >/dev/null 2>&1 && return 0
-  python3 - "$HOME/.config/google-chrome" <<'PY'
+  # O Chrome só lê esta preferência ao iniciar; os aplicativos precisam estar fechados para gravar com segurança.
+  { pgrep -x chrome >/dev/null 2>&1 || pgrep -x chromium >/dev/null 2>&1; } && return 0
+  local base
+  for base in "$HOME/.config/google-chrome" "$HOME/.config/chromium"; do
+  [ -d "$base" ] || [ "$base" = "$HOME/.config/google-chrome" ] || continue
+  python3 - "$base" <<'PY'
 import json, os, sys
 base = sys.argv[1]
 for rel in ("Default/Preferences", "Local State"):
@@ -98,14 +100,15 @@ for rel in ("Default/Preferences", "Local State"):
             with open(p, encoding="utf-8") as f: data = json.load(f)
         except Exception:
             data = {}
-        if data.get("browser", {}).get("custom_chrome_frame") is True: continue
-        data.setdefault("browser", {})["custom_chrome_frame"] = True
+        if data.get("browser", {}).get("custom_chrome_frame") is False: continue
+        data.setdefault("browser", {})["custom_chrome_frame"] = False
         tmp = p + ".gvc"
         with open(tmp, "w", encoding="utf-8") as f: json.dump(data, f, ensure_ascii=False)
         os.replace(tmp, p)
     except Exception as e:
         print("aviso:", p, e, file=sys.stderr)
 PY
+  done
 }
 
 cmd_doctor() {

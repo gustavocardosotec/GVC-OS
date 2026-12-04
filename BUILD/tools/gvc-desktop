@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""gvc-desktop - área de trabalho do GVC OS (2.1.1).
+"""Área de trabalho do GVC OS.
 
 Substitui o PCManFM --desktop, que é um cliente X11 e não funciona como desktop no labwc/Wayland.
 Aqui a área de trabalho é uma superfície layer-shell (camada BOTTOM, acima do papel de parede e
@@ -28,7 +28,11 @@ import json
 import os
 import sys
 
-VERSION = "2.1.1"
+sys.path.insert(0, "/opt/gvc/apps")
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../apps")))
+from gvc_version import get_product_version
+
+VERSION = get_product_version()
 HOME = os.path.expanduser("~")
 CONF_DIR = os.path.join(HOME, ".config", "gvc-os")
 CONF = os.environ.get("GVC_DESKTOP_CONFIG") or os.path.join(CONF_DIR, "desktop.json")
@@ -64,10 +68,14 @@ def load_cfg():
         cfg["icon_size"] = "medium"
     if cfg["sort"] not in ("name", "type", "size", "date"):
         cfg["sort"] = "name"
+    cfg["show_trash"] = False  # a Lixeira é fixa na barra de tarefas e não aparece na área de trabalho.
     pos = {}
     for name, cell in (cfg.get("positions") or {}).items():
         if isinstance(cell, list) and len(cell) == 2 and all(isinstance(v, int) for v in cell):
             pos[str(name)] = [max(0, cell[0]), max(0, cell[1])]
+        elif (isinstance(cell, list) and len(cell) == 3 and isinstance(cell[0], str)
+              and all(isinstance(v, int) for v in cell[1:])):
+            pos[str(name)] = [cell[0], max(0, cell[1]), max(0, cell[2])]
     cfg["positions"] = pos
     return cfg
 
@@ -386,6 +394,7 @@ def run():
             self.size = 0
             self.mtime = 0
             self.cell = (0, 0)
+            self.output = ""
             self.gicon = None
 
     # ----------------------------------------------------------------- aplicação
@@ -413,6 +422,9 @@ def run():
             self.trash_full = trash_nonempty()
             self.layered = False
             self.primary_mon = None
+            self.primary_output = "primary"
+            self.active_output = self.primary_output
+            self.canvas_by_output = {}
             self.reload_id = 0
             self.cfg_reload_id = 0
             self.clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
@@ -453,6 +465,8 @@ def run():
                     info = json.loads(subprocess.run(["gvc-display", "list"], capture_output=True, text=True, timeout=6).stdout)
                     main_out = next((o for o in info.get("outputs", []) if o["name"] == info.get("primary") and o["enabled"]), None)
                     if main_out is not None:
+                        self.primary_output = main_out["name"]
+                    if main_out is not None:
                         for idx in range(gdisplay.get_n_monitors()):
                             geo = gdisplay.get_monitor(idx).get_geometry()
                             if geo.x == main_out["x"] and geo.y == main_out["y"]:
@@ -485,6 +499,7 @@ def run():
                     w, h = screen.get_width(), screen.get_height()
                 win.set_default_size(w, h)
                 win.move(0, 0)
+                self.primary_output = "primary"
 
             area = Gtk.DrawingArea()
             self.area = area
@@ -500,6 +515,13 @@ def run():
             area.connect("leave-notify-event", self.on_leave)
             win.connect("key-press-event", self.on_key)
             win.add(area)
+            try:
+                geo = self.primary_mon.get_geometry() if self.primary_mon is not None else win.get_screen().get_monitor_geometry(0)
+            except Exception:
+                geo = None
+            self.canvas_by_output[self.primary_output] = {"win": win, "area": area, "monitor": self.primary_mon,
+                                                          "geometry": geo}
+            self.active_output = self.primary_output
             # arquivos soltos por outros aplicativos (GVC Explorer, navegador...)
             area.drag_dest_set(Gtk.DestDefaults.ALL, [Gtk.TargetEntry.new("text/uri-list", 0, 0)],
                                Gdk.DragAction.COPY | Gdk.DragAction.MOVE)
@@ -517,17 +539,26 @@ def run():
                     pass
 
         def sync_secondaries(self):
-            """Os demais monitores continuam sendo a mesma área de trabalho: clique esquerdo limpa a seleção,
-            botão direito abre o mesmo menu do monitor principal (os ícones ficam na tela principal)."""
+            """Cria uma superfície da área de trabalho e uma grade própria em cada monitor."""
             for w in self.secondary:
                 w.destroy()
             self.secondary = []
+            self.canvas_by_output = {self.primary_output: self.canvas_by_output[self.primary_output]}
             gd = Gdk.Display.get_default()
+            try:
+                output_info = json.loads(subprocess.run(["gvc-display", "list"], capture_output=True,
+                                                        text=True, timeout=6).stdout)
+                outputs = output_info.get("outputs", [])
+            except Exception:
+                outputs = []
             for idx in range(gd.get_n_monitors()):
                 mon = gd.get_monitor(idx)
                 if mon is None or (self.primary_mon is not None and mon.get_geometry().x == self.primary_mon.get_geometry().x
                                    and mon.get_geometry().y == self.primary_mon.get_geometry().y):
                     continue
+                geo = mon.get_geometry()
+                output = next((o for o in outputs if o.get("enabled") and o.get("x") == geo.x and o.get("y") == geo.y), None)
+                name = output["name"] if output else f"monitor-{idx + 1}"
                 w = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
                 w.set_title("GVC Desktop")
                 w.set_name("gvc-desktop")
@@ -544,25 +575,53 @@ def run():
                     GtkLayerShell.set_anchor(w, edge, True)
                 GtkLayerShell.set_exclusive_zone(w, 0)
                 GtkLayerShell.set_keyboard_mode(w, GtkLayerShell.KeyboardMode.NONE)
-                ea = Gtk.EventBox()
-                ea.set_visible_window(False)
-                ea.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
-                ea.connect("button-press-event", self.on_secondary_press)
+                ea = Gtk.DrawingArea()
+                ea.set_app_paintable(True)
+                ea.set_can_focus(True)
+                ea.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK |
+                              Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK |
+                              Gdk.EventMask.KEY_PRESS_MASK)
+                ea.connect("draw", self.canvas_callback(name, self.on_draw))
+                ea.connect("size-allocate", self.canvas_callback(name, self.on_size))
+                ea.connect("button-press-event", self.canvas_callback(name, self.on_press))
+                ea.connect("button-release-event", self.canvas_callback(name, self.on_release))
+                ea.connect("motion-notify-event", self.canvas_callback(name, self.on_motion))
+                ea.connect("leave-notify-event", self.canvas_callback(name, self.on_leave))
+                ea.connect("key-press-event", self.canvas_callback(name, self.on_key))
+                ea.drag_dest_set(Gtk.DestDefaults.ALL, [Gtk.TargetEntry.new("text/uri-list", 0, 0)],
+                                 Gdk.DragAction.COPY | Gdk.DragAction.MOVE)
+                ea.connect("drag-data-received", self.canvas_callback(name, self.on_drop_external))
                 w.add(ea)
                 w.show_all()
+                self.canvas_by_output[name] = {"win": w, "area": ea, "monitor": mon, "geometry": geo}
                 self.secondary.append(w)
+            self.layout()
+            self.redraw_all()
             return False
 
-        def on_secondary_press(self, _w, ev):
-            if ev.button == 3:
-                self.sel = set()
-                self.area.queue_draw()
-                self.show_menu(self.desktop_menu(), ev)
-                return True
-            if ev.button == 1:
-                self.sel = set()
-                self.area.queue_draw()
-            return True
+        def canvas_callback(self, output, callback):
+            def invoke(*args):
+                state = self.canvas_by_output.get(output)
+                if state is None:
+                    return False
+                previous = (self.area, self.win, self.active_output, self.cols, self.rows, self.cw, self.ch)
+                self.area, self.win, self.active_output = state["area"], state["win"], output
+                self.update_canvas_grid()
+                try:
+                    return callback(*args)
+                finally:
+                    self.area, self.win, self.active_output, self.cols, self.rows, self.cw, self.ch = previous
+            return invoke
+
+        def update_canvas_grid(self):
+            alloc = self.area.get_allocation()
+            _icon, self.cw, self.ch = self.metrics()
+            self.cols = max(1, (alloc.width - 2 * PAD) // self.cw)
+            self.rows = max(1, (alloc.height - 2 * PAD) // self.ch)
+
+        def redraw_all(self):
+            for canvas in self.canvas_by_output.values():
+                canvas["area"].queue_draw()
 
         def build_monitors(self):
             self.monitors = []
@@ -609,7 +668,7 @@ def run():
             if full != self.trash_full:
                 self.trash_full = full
                 self.surf_cache = {k: v for k, v in self.surf_cache.items() if k[0] != "@trash"}
-                self.area.queue_draw()
+                self.redraw_all()
 
         def reload_items(self):
             old_sel = {i.key for i in self.sel}
@@ -668,7 +727,7 @@ def run():
                 GLib.idle_add(self._load_thumb)
             self.hover = None
             self.layout()
-            self.area.queue_draw()
+            self.redraw_all()
 
         def sort_key(self, it):
             mode = self.cfg["sort"]
@@ -689,42 +748,62 @@ def run():
             self.layout()
 
         def layout(self):
-            alloc = self.area.get_allocation()
-            if alloc.width < 50 or alloc.height < 50:
+            if not self.canvas_by_output:
                 return
-            icon, self.cw, self.ch = self.metrics()
-            self.cols = max(1, (alloc.width - 2 * PAD) // self.cw)
-            self.rows = max(1, (alloc.height - 2 * PAD) // self.ch)
+            previous = (self.area, self.win, self.active_output, self.cols, self.rows, self.cw, self.ch)
+            grids, taken = {}, {name: {} for name in self.canvas_by_output}
+            for name, state in self.canvas_by_output.items():
+                self.area, self.win, self.active_output = state["area"], state["win"], name
+                self.update_canvas_grid()
+                alloc = self.area.get_allocation()
+                if alloc.width < 50 or alloc.height < 50:
+                    continue
+                grids[name] = (self.cols, self.rows, self.cw, self.ch)
+            if not grids:
+                self.area, self.win, self.active_output, self.cols, self.rows, self.cw, self.ch = previous
+                return
+            if self.primary_output not in grids:
+                self.primary_output = next(iter(grids), "primary")
             saved = {} if self.cfg["auto_arrange"] else self.cfg["positions"]
-            taken = {}
-            rest = []
+            pending = []
             for it in self.items:
                 cell = saved.get(it.key)
-                if cell and cell[0] < self.cols and cell[1] < self.rows and tuple(cell) not in taken:
-                    it.cell = tuple(cell)
-                    taken[it.cell] = it
+                if isinstance(cell, list) and len(cell) == 3:
+                    output, col, row = cell
+                elif isinstance(cell, list) and len(cell) == 2:
+                    output, col, row = self.primary_output, cell[0], cell[1]
                 else:
-                    rest.append(it)
-            still = []
-            for it in rest:
-                want = self.pending_cells.pop(it.key, None)
-                if want is not None:
-                    free = self.nearest_free(want, taken)
-                    if free:
-                        it.cell = free
-                        taken[free] = it
-                        continue
-                still.append(it)
-            col = row = 0
-            for it in still:
-                while (col, row) in taken:
-                    row += 1
-                    if row >= self.rows:
-                        row = 0
+                    output, col, row = it.output or self.primary_output, -1, -1
+                if output not in grids:
+                    output = self.primary_output
+                cols, rows, _cw, _ch = grids[output]
+                position = (int(col), int(row))
+                if col >= 0 and row >= 0 and col < cols and row < rows and position not in taken[output]:
+                    it.output, it.cell = output, position
+                    taken[output][position] = it
+                else:
+                    pending.append((it, output, position if col >= 0 and row >= 0 else None))
+            for it, output, requested in pending:
+                if requested is None:
+                    output = output if self.cfg["auto_arrange"] and output in grids else self.primary_output
+                placed = self.pending_cells.pop(it.key, None)
+                if isinstance(placed, (list, tuple)) and len(placed) == 3 and isinstance(placed[0], str):
+                    if placed[0] in grids:
+                        output = placed[0]
+                    placed = (int(placed[1]), int(placed[2]))
+                self.area, self.win, self.active_output = self.canvas_by_output[output]["area"], self.canvas_by_output[output]["win"], output
+                self.cols, self.rows, self.cw, self.ch = grids[output]
+                want = placed or requested or (0, 0)
+                cell = self.nearest_free(want, taken[output])
+                if cell is None:
+                    col = 0
+                    while (col, 0) in taken[output]:
                         col += 1
-                it.cell = (col, row)  # além da grade visível só quando há itens demais
-                taken[it.cell] = it
-            self.area.queue_draw()
+                    cell = (col, 0)
+                it.output, it.cell = output, cell
+                taken[output][cell] = it
+            self.area, self.win, self.active_output, self.cols, self.rows, self.cw, self.ch = previous
+            self.redraw_all()
 
         def nearest_free(self, cell, taken):
             c0 = min(max(0, cell[0]), self.cols - 1)
@@ -746,8 +825,18 @@ def run():
         def persist_positions(self):
             if self.cfg["auto_arrange"]:
                 return
-            self.cfg["positions"] = {i.key: [i.cell[0], i.cell[1]] for i in self.items
-                                     if i.cell[0] < self.cols and i.cell[1] < self.rows}
+            positions = {}
+            previous = (self.area, self.win, self.active_output, self.cols, self.rows, self.cw, self.ch)
+            for it in self.items:
+                state = self.canvas_by_output.get(it.output)
+                if state is None:
+                    continue
+                self.area, self.win, self.active_output = state["area"], state["win"], it.output
+                self.update_canvas_grid()
+                if it.cell[0] < self.cols and it.cell[1] < self.rows:
+                    positions[it.key] = [it.output, it.cell[0], it.cell[1]]
+            self.area, self.win, self.active_output, self.cols, self.rows, self.cw, self.ch = previous
+            self.cfg["positions"] = positions
             save_cfg(self.cfg)
 
         def cell_rect(self, cell):
@@ -755,6 +844,8 @@ def run():
 
         def item_at(self, x, y):
             for it in self.items:
+                if it.output != self.active_output:
+                    continue
                 cx, cy, w, h = self.cell_rect(it.cell)
                 if cx + 4 <= x < cx + w - 4 and cy + 2 <= y < cy + h - 2:
                     return it
@@ -835,7 +926,7 @@ def run():
             try:
                 pix = GdkPixbuf.Pixbuf.new_from_file_at_size(it.path, icon * scale, icon * scale)
                 self.surf_cache[(it.path, icon, scale)] = Gdk.cairo_surface_create_from_pixbuf(pix, scale, None)
-                self.area.queue_draw()
+                self.redraw_all()
             except GLib.Error:
                 pass
             return True
@@ -862,6 +953,8 @@ def run():
                 cr.paint()
             dragging = set(self.drag["items"]) if self.drag and self.drag["active"] else set()
             for it in self.items:
+                if it.output != self.active_output:
+                    continue
                 self.draw_item(cr, it, dragging)
             if self.drag and self.drag["active"]:
                 self.draw_drag(cr)
@@ -988,18 +1081,18 @@ def run():
                     base = set(self.sel) if ctrl else set()
                     self.sel = set(base)
                     self.rubber = {"x0": ev.x, "y0": ev.y, "x": ev.x, "y": ev.y, "active": False, "base": base}
-                self.area.queue_draw()
+                self.redraw_all()
                 return True
             if ev.button == 3:
                 if it is not None:
                     if it not in self.sel:
                         self.sel = {it}
-                    self.area.queue_draw()
+                    self.redraw_all()
                     self.show_menu(self.item_menu(), ev)
                 else:
                     if not ctrl:
                         self.sel = set()
-                    self.area.queue_draw()
+                    self.redraw_all()
                     self.show_menu(self.desktop_menu(), ev)
                 return True
             return False
@@ -1025,18 +1118,18 @@ def run():
                         self.drag["x"], self.drag["y"] = ev.x, ev.y
                         self.drag["target"] = self.drop_target(ev.x, ev.y)
                         self.drag["cell"] = self.cell_from_pointer(ev.x, ev.y)
-                self.area.queue_draw()
+                self.redraw_all()
                 return True
             hover = self.item_at(ev.x, ev.y) if self.cfg["show_icons"] else None
             if hover is not self.hover:
                 self.hover = hover
-                self.area.queue_draw()
+                self.redraw_all()
             return False
 
         def on_leave(self, _w, _ev):
             if self.hover is not None:
                 self.hover = None
-                self.area.queue_draw()
+                self.redraw_all()
 
         def on_release(self, _w, ev):
             if ev.button != 1:
@@ -1045,14 +1138,45 @@ def run():
             drag, self.drag = self.drag, None
             rubber, self.rubber = self.rubber, None
             if drag is not None and drag["active"]:
-                self.finish_drag(drag, ev.x, ev.y)
+                self.drag = drag
+                root_x, root_y = getattr(ev, "x_root", None), getattr(ev, "y_root", None)
+                source_geo = self.canvas_by_output.get(self.active_output, {}).get("geometry")
+                root_is_global = False
+                if source_geo is not None and root_x is not None and root_y is not None:
+                    root_is_global = (abs(float(root_x) - (source_geo.x + float(ev.x))) <= 32 and
+                                      abs(float(root_y) - (source_geo.y + float(ev.y))) <= 32)
+                destination = self.output_at_root(root_x, root_y) if root_is_global else None
+                if destination and destination != self.active_output:
+                    geometry = self.canvas_by_output[destination]["geometry"]
+                    old = (self.area, self.win, self.active_output, self.cols, self.rows, self.cw, self.ch)
+                    state = self.canvas_by_output[destination]
+                    self.area, self.win, self.active_output = state["area"], state["win"], destination
+                    self.update_canvas_grid()
+                    self.finish_drag(drag, float(ev.x_root - geometry.x), float(ev.y_root - geometry.y))
+                    self.area, self.win, self.active_output, self.cols, self.rows, self.cw, self.ch = old
+                else:
+                    self.finish_drag(drag, ev.x, ev.y)
+                self.drag = None
             elif rubber is not None:
                 pass  # a seleção já foi aplicada durante o arrasto
             elif press is not None and press["item"] is not None and not press["ctrl"]:
                 if len(self.sel) > 1 and press["item"] in self.sel:
                     self.sel = {press["item"]}
-            self.area.queue_draw()
+            self.redraw_all()
             return True
+
+        def output_at_root(self, x, y):
+            if x is None or y is None:
+                return None
+            try:
+                x, y = float(x), float(y)
+                for output, state in self.canvas_by_output.items():
+                    geo = state.get("geometry")
+                    if geo is not None and geo.x <= x < geo.x + geo.width and geo.y <= y < geo.y + geo.height:
+                        return output
+            except (TypeError, ValueError):
+                pass
+            return None
 
         # ---------------------------------------------------------- arrastar ícones
         def drop_target(self, x, y):
@@ -1080,20 +1204,21 @@ def run():
                     self.transfer([i.path for i in files], target.path, move=True)
                 return
             if self.cfg["auto_arrange"]:
-                return
+                self.cfg["auto_arrange"] = False
             anchor = drag["anchor"]
             new_anchor = self.cell_from_pointer(x, y)
             dc, dr = new_anchor[0] - anchor.cell[0], new_anchor[1] - anchor.cell[1]
             if dc == 0 and dr == 0:
                 return
             moving = set(drag["items"])
-            taken = {i.cell: i for i in self.items if i not in moving}
+            taken = {i.cell: i for i in self.items if i not in moving and i.output == self.active_output}
             for it in sorted(drag["items"], key=lambda i: (i.cell[0], i.cell[1])):
                 want = (min(max(0, it.cell[0] + dc), self.cols - 1), min(max(0, it.cell[1] + dr), self.rows - 1))
                 free = want if want not in taken else self.nearest_free(want, taken)
                 if free is not None:
                     taken[free] = it
                     it.cell = free
+                    it.output = self.active_output
             self.persist_positions()
 
         def drop_target_for(self, drag, x, y):
@@ -1126,7 +1251,7 @@ def run():
             outside = [p for p in paths if os.path.dirname(os.path.abspath(p)) != os.path.abspath(self.ddir)]
             if outside:
                 cell = (int((x - PAD) // self.cw), int((y - PAD) // self.ch))
-                self.transfer(outside, self.ddir, move=move, place=cell)
+                self.transfer(outside, self.ddir, move=move, place=(self.active_output, *cell))
 
         # ---------------------------------------------------------- operações de arquivos
         def error(self, text):
@@ -1309,7 +1434,7 @@ def run():
             except Exception:
                 self.clipboard.set_text("\n".join(paths), -1)
             self.cut_paths = set(paths) if cut else set()
-            self.area.queue_draw()
+            self.redraw_all()
 
         def clip_available(self):
             for name in ("x-special/gnome-copied-files", "text/uri-list"):
@@ -1371,22 +1496,43 @@ def run():
             return result
 
         def new_folder(self, *_a):
-            path = unique_path(self.ddir, "Nova pasta")
+            default = os.path.basename(unique_path(self.ddir, "Nova pasta"))
+            name = self.ask_text("Nova pasta", "Nome da pasta:", default)
+            if not name:
+                return
+            if "/" in name or name in (".", ".."):
+                self.error("Use um nome simples, sem barras.")
+                return
+            path = os.path.join(self.ddir, name)
+            if os.path.lexists(path):
+                self.error("Já existe um item com esse nome na área de trabalho.")
+                return
             try:
                 os.mkdir(path)
             except OSError as exc:
                 self.error("Não foi possível criar a pasta: %s" % exc)
                 return
-            self.after_create(path, True)
+            self.after_create(path)
 
         def new_text(self, *_a):
-            path = unique_path(self.ddir, "Novo documento de texto.txt")
+            default = os.path.basename(unique_path(self.ddir, "Novo documento de texto.txt"))
+            name = self.ask_text("Novo documento de texto", "Nome do arquivo:", default)
+            if not name:
+                return
+            if "/" in name or name in (".", ".."):
+                self.error("Use um nome simples, sem barras.")
+                return
+            path = os.path.join(self.ddir, name)
+            if os.path.lexists(path):
+                self.error("Já existe um item com esse nome na área de trabalho.")
+                return
             try:
-                open(path, "x").close()
+                with open(path, "x", encoding="utf-8"):
+                    pass
             except OSError as exc:
                 self.error("Não foi possível criar o arquivo: %s" % exc)
                 return
-            self.after_create(path, True)
+            self.after_create(path)
 
         def after_create(self, path, fresh=False):
             self.reload_items()
@@ -1394,14 +1540,21 @@ def run():
             if it is not None:
                 xy, self.menu_xy = getattr(self, "menu_xy", None), None
                 if xy and not self.cfg["auto_arrange"]:
-                    col = min(max(0, int((xy[0] - PAD) // self.cw)), self.cols - 1)
-                    row = min(max(0, int((xy[1] - PAD) // self.ch)), self.rows - 1)
-                    if not any(tuple(j.cell) == (col, row) for j in self.items if j is not it):
-                        it.cell = (col, row)
+                    x, y = xy[:2]
+                    output = xy[2] if len(xy) > 2 and xy[2] in self.canvas_by_output else self.primary_output
+                    old = (self.area, self.win, self.active_output, self.cols, self.rows, self.cw, self.ch)
+                    state = self.canvas_by_output[output]
+                    self.area, self.win, self.active_output = state["area"], state["win"], output
+                    self.update_canvas_grid()
+                    col = min(max(0, int((x - PAD) // self.cw)), self.cols - 1)
+                    row = min(max(0, int((y - PAD) // self.ch)), self.rows - 1)
+                    occupied = {j.cell: j for j in self.items if j is not it and j.output == output}
+                    cell = self.nearest_free((col, row), occupied) or (col, row)
+                    it.output, it.cell = output, cell
+                    self.area, self.win, self.active_output, self.cols, self.rows, self.cw, self.ch = old
                 self.sel = {it}
                 self.persist_positions()
-                self.area.queue_draw()
-                GLib.idle_add(self.rename_item, it, fresh)
+                self.redraw_all()
 
         def discard_new(self, it):
             """Cancelar no nome de um item recém-criado desfaz a criação."""
@@ -1412,7 +1565,7 @@ def run():
             self.sel = set()
             self.reload_items()
             self.persist_positions()
-            self.area.queue_draw()
+            self.redraw_all()
 
         def rename_item(self, it, fresh=False):
             if it.kind != "file":
@@ -1544,7 +1697,7 @@ def run():
         # ---------------------------------------------------------- menus
         def show_menu(self, menu, ev):
             self.menu = menu
-            self.menu_xy = (ev.x, ev.y) if hasattr(ev, "x") else None
+            self.menu_xy = (ev.x, ev.y, self.active_output) if hasattr(ev, "x") else None
             menu.show_all()
             menu.popup_at_pointer(ev)
 
@@ -1583,8 +1736,6 @@ def run():
             self.sep(view)
             self.mi(view, "Mostrar ícones da área de trabalho", lambda: self.set_cfg(show_icons=not c["show_icons"]),
                     check=c["show_icons"])
-            self.mi(view, "Mostrar Lixeira", lambda: self.set_cfg(show_trash=not c["show_trash"]), check=c["show_trash"],
-                    sensitive=c["show_icons"] or not c["show_trash"])
             self.mi(view, "Mostrar Pasta pessoal", lambda: self.set_cfg(show_home=not c["show_home"]), check=c["show_home"])
             self.mi(view, "Mostrar arquivos ocultos", lambda: self.set_cfg(show_hidden=not c["show_hidden"]),
                     check=c["show_hidden"])
@@ -1674,11 +1825,11 @@ def run():
                 return True
             if key == Gdk.KEY_Escape:
                 self.sel = set()
-                self.area.queue_draw()
+                self.redraw_all()
                 return True
             if ctrl and key in (Gdk.KEY_a, Gdk.KEY_A):
                 self.sel = set(self.items)
-                self.area.queue_draw()
+                self.redraw_all()
                 return True
             if ctrl and shift and key in (Gdk.KEY_n, Gdk.KEY_N):
                 self.new_folder()
@@ -1705,7 +1856,7 @@ def run():
                 for it in self.items:
                     if it.label.lower().startswith(text):
                         self.sel = {it}
-                        self.area.queue_draw()
+                        self.redraw_all()
                         break
                 return True
             return False
@@ -1716,7 +1867,7 @@ def run():
             cur = self.selected()
             if not cur:
                 self.sel = {self.items[0]}
-                self.area.queue_draw()
+                self.redraw_all()
                 return
             base = cur[-1]
             best, best_score = None, None
@@ -1731,7 +1882,7 @@ def run():
                     best, best_score = it, score
             if best is not None:
                 self.sel = (self.sel | {best}) if extend else {best}
-                self.area.queue_draw()
+                self.redraw_all()
 
     desk = Desktop()
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, Gtk.main_quit)

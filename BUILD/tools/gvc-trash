@@ -11,8 +11,7 @@ case "${1:-open}" in
   open) exec gvc-app gvc-trash ;;
   empty)
     if [ -z "$(ls -A "$files" 2>/dev/null)" ]; then notify-send "Lixeira" "A Lixeira já está vazia." 2>/dev/null; exit 0; fi
-    ans="$(printf 'Esvaziar Lixeira\nCancelar\n' | wofi --dmenu --prompt "Excluir tudo para sempre?" --lines 2 2>/dev/null)" || exit 0
-    [ "$ans" = "Esvaziar Lixeira" ] || exit 0
+    if [ "${2:-}" != "--confirmed" ]; then exec gvc-trash-menu --confirm-empty; fi
     gvc-sound trash-empty
     # Animação: sacode, tomba e derrama, volta vazia. O Waybar redesenha o ícone a cada sinal; para não "pular"
     # quadros em máquina lenta, usamos quadros pré-reduzidos (decodificação barata) e o quadro mostrado depende
@@ -51,7 +50,6 @@ PY
     rm -f "$anim" "$anim.tmp"; pkill -RTMIN+9 waybar 2>/dev/null
     notify-send "Lixeira" "Lixeira esvaziada." 2>/dev/null || true ;;
   menu)
-    ans="$(printf 'Abrir Lixeira\nEsvaziar Lixeira\n' | wofi --dmenu --prompt "Lixeira" --lines 2 2>/dev/null)" || exit 0
-    case "$ans" in "Abrir Lixeira") exec gvc-trash open ;; "Esvaziar Lixeira") exec gvc-trash empty ;; esac ;;
+    exec gvc-trash-menu ;;
   *) echo "Uso: gvc-trash icon|open|empty|menu" >&2; exit 2 ;;
 esac

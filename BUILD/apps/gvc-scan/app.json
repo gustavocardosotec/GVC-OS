@@ -4,6 +4,5 @@
   "icon": "icon.png",
   "exec": "python3 main.py",
   "category": "Escritório",
-  "description": "Digitalização via SANE e conversão de imagens para PDF",
-  "version": "2.1.1"
+  "description": "Digitalização via SANE e conversão de imagens para PDF"
 }

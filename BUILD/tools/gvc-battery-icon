@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# gvc-battery-icon - ícone de bateria com a porcentagem DENTRO (barra superior do GVC OS 2.1.1).
+# gvc-battery-icon - ícone de bateria com a porcentagem dentro da barra superior.
 # Imprime o caminho de um SVG: preenchimento proporcional, verde carregando, vermelho abaixo de 20 %.
 # Sem bateria (desktop), imprime o ícone estático de antes.
 set -u

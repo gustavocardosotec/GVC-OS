@@ -21,15 +21,14 @@ WORK_DIR="$ROOT_DIR/work"
 CHROOT_DIR="$WORK_DIR/chroot"
 STAGING_DIR="$WORK_DIR/staging"
 OUT_DIR="$ROOT_DIR/out"
-ISO_PATH="$OUT_DIR/gvc-os-v2.1.1-amd64.iso"
 
 DEBIAN_SUITE="${DEBIAN_SUITE:-trixie}"
 DEBIAN_MIRROR="${DEBIAN_MIRROR:-http://deb.debian.org/debian}"
 EXTRA_PACKAGES="${EXTRA_PACKAGES:-}"
 GVC_WORK_PREINSTALL="${GVC_WORK_PREINSTALL:-1}"
 GVC_FIRMWARE="${GVC_FIRMWARE:-1}"
-GVC_VERSION="2.1.1"
 GVC_PRODUCT_VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["version"])' "$ROOT_DIR/apps/version.json")"
+ISO_PATH="$OUT_DIR/gvc-os-v${GVC_PRODUCT_VERSION}-amd64.iso"
 GVC_LIVE_USER="gvc"
 
 log()  { printf '\n\e[1;33m[GVC OS]\e[0m %s\n' "$*"; }
@@ -151,7 +150,7 @@ apt-get install -y --no-install-recommends \\
   gir1.2-gstreamer-1.0 python3-gst-1.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good \\
   gir1.2-gtklayershell-0.1 python3-cairo python3-tk python3-pil python3-cryptography python3-qrcode \
   rsync alsa-utils ffmpeg mpv 7zip unrar-free xdotool xclip feh sane-utils ufw bluez lxqt-policykit brightnessctl brightness-udev libnotify-bin \
-  iproute2 iputils-ping pciutils usbutils kmod pulseaudio-utils $EXTRA_PACKAGES
+  iproute2 iputils-ping pciutils usbutils dmidecode kmod pulseaudio-utils $EXTRA_PACKAGES
 
 # Firmware e microcódigo de CPU para uma ampla faixa de hardware.
 if [ "$GVC_FIRMWARE" = "1" ]; then
@@ -348,7 +347,8 @@ stage_files() {
   install -d "$CHROOT_DIR/etc/calamares/modules" "$CHROOT_DIR/etc/calamares/branding/gvc"
   install -m 644 "$ROOT_DIR/config/calamares/settings.conf" "$CHROOT_DIR/etc/calamares/settings.conf"
   cp "$ROOT_DIR"/config/calamares/modules/*.conf "$CHROOT_DIR/etc/calamares/modules/"
-  cp "$ROOT_DIR"/config/calamares/branding/gvc/* "$CHROOT_DIR/etc/calamares/branding/gvc/"
+  sed "s/@GVC_VERSION@/$GVC_PRODUCT_VERSION/g" "$ROOT_DIR/config/calamares/branding/gvc/branding.desc" \
+    > "$CHROOT_DIR/etc/calamares/branding/gvc/branding.desc"
   install -m 644 "$ROOT_DIR/assets/logo/gvc-logo-512.png" \
     "$CHROOT_DIR/etc/calamares/branding/gvc/gvc-logo.png"
   install -m 644 "$ROOT_DIR/config/applications/gvc-install.desktop" \

@@ -4,6 +4,5 @@
   "icon": "icon.png",
   "exec": "python3 main.py",
   "category": "Sistema",
-  "description": "Discos, partições, espaço e montagem segura de USB",
-  "version": "2.1.1"
+  "description": "Discos, partições, espaço e montagem segura de USB"
 }

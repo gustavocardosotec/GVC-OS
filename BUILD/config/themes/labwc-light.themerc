@@ -2,8 +2,8 @@ border.width: 0
 padding.width: 10
 padding.height: 8
 window.titlebar.padding.height: 8
-window.button.width: 16
-window.button.height: 16
+window.button.width: 24
+window.button.height: 24
 window.button.spacing: 8
 window.label.text.justify: center
 window.active.border.color: #e8eaf0
@@ -26,5 +26,5 @@ window.inactive.button.max.unpressed.image.color: #febc2e
 window.active.button.iconify.unpressed.image.color: #28c840
 window.inactive.button.iconify.unpressed.image.color: #28c840
 # cantos arredondados nas janelas (labwc >= 0.8; versões antigas ignoram)
-corner-radius: 10
-window.corner-radius: 10
+corner-radius: 14
+window.corner-radius: 14

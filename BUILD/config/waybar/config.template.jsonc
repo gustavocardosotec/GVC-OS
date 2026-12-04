@@ -7,7 +7,7 @@
     "spacing": 2,
     "exclusive": true,
     "passthrough": false,
-    "modules-left": ["image#logo", "wlr/window", "custom/m-arquivo", "custom/m-editar", "custom/m-exibir", "custom/m-ir", "custom/m-janela", "custom/m-ajuda"],
+    "modules-left": ["image#logo", "custom/m-arquivo", "custom/m-editar", "custom/m-exibir", "custom/m-ir", "custom/m-janela", "custom/m-ajuda", "wlr/window"],
     "modules-center": [],
     "modules-right": ["image#kbd", "tray", "image#vol", "image#batt", "image#search", "image#controls", "image#notif", "clock", "image#power"],
 
@@ -27,7 +27,7 @@
     "image#search": { "path": "/usr/share/gvc-os/icons/bar-search.png", "size": 16, "tooltip": false, "on-click": "gvc-menu" },
     "image#notif": { "exec": "gvc-notify icon", "interval": "once", "signal": 10, "size": 18, "tooltip": false, "on-click": "gvc-notify toggle", "on-click-right": "gvc-notify dnd toggle" },
     "image#controls": { "path": "/usr/share/gvc-os/icons/bar-controls.png", "size": 18, "tooltip": false, "on-click": "gvc-settings" },
-    "image#power": { "path": "/usr/share/gvc-os/icons/power.png", "size": 16, "tooltip": false, "on-click": "gvc-power" },
+    "image#power": { "path": "/usr/share/gvc-os/icons/power.png", "size": 16, "tooltip": false, "on-click": "gvc-power top-right" },
     "tray": { "icon-size": 16, "spacing": 8 },
     "network": {
       "format-wifi": "Wi-Fi {essid} {signalStrength}%",
@@ -48,7 +48,7 @@
     },
     "clock": {
       "locale": "pt_BR.UTF-8",
-      "format": "{:L%a %d de %b  %H:%M}",
+      "format": "{:%d/%m  %H:%M}",
       "tooltip-format": "<tt>{calendar}</tt>",
       "calendar": { "mode": "month", "format": { "today": "<span color='#78aaf5'><b>{}</b></span>" } },
       "on-click": "gvc-settings --menu time"
@@ -56,7 +56,7 @@
   },
   {
     "name": "taskbar",
-    "layer": "bottom",
+    "layer": "overlay",
     "position": "bottom",
     "mode": "dock",
     "height": 70,

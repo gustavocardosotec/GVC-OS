@@ -9,6 +9,7 @@ import hashlib
 import os
 import sys
 import subprocess
+from pathlib import Path
 
 import gi
 
@@ -19,7 +20,10 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 AUTHOR = "Gustavo Vicente Cardoso"
 BRAND = "GVC Dev"
 INSTAGRAM = "https://www.instagram.com/gvc.dev/"
-VERSION = "2.1.1"
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from gvc_version import get_product_version
+
+VERSION = get_product_version()
 CREDITS_FILE = "/usr/share/gvc-os/CREDITS"
 
 BLACK, PANEL, LINE = "#10141d", "#171c27", "#303a4b"

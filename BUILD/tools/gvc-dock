@@ -35,7 +35,7 @@ ICON_BASES=(/usr/share/icons/hicolor /usr/share/icons/Adwaita /usr/share/pixmaps
             /opt/google/chrome /var/lib/flatpak/exports/share/icons
             "$HOME/.local/share/flatpak/exports/share/icons")
 
-wofi_pick() { wofi --dmenu --insensitive --prompt "$1" --width 520 --height 420 || true; }
+wofi_pick() { wofi --dmenu --insensitive --prompt "$1" --width 420 --height 360 --location bottom --yoffset 82 || true; }
 
 # Caminho do .desktop de um ID (o último diretório da lista tem prioridade)
 desktop_file() {

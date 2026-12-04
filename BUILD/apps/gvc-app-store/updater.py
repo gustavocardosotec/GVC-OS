@@ -16,6 +16,10 @@ CONFIG_FILE = Path.home() / ".local/share/gvc-os/gvc-app-store/config.json"
 MAX_MANIFEST_SIZE = 1024 * 1024
 MAX_UPDATE_SIZE = 4 * 1024 * 1024 * 1024
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from gvc_version import get_product_version
+
 
 def installed_version():
     for path in VERSION_FILES:
@@ -25,7 +29,7 @@ def installed_version():
                 return version
         except (OSError, ValueError, TypeError):
             continue
-    return "desconhecida"
+    return get_product_version()
 
 
 def version_key(value):
@@ -74,7 +78,7 @@ def verify_manifest(manifest):
 
 def fetch_manifest(url):
     require_https(url)
-    request = urllib.request.Request(url, headers={"User-Agent": "GVC-OS-Updater/2.1.1", "Accept": "application/json"})
+    request = urllib.request.Request(url, headers={"User-Agent": f"GVC-OS-Updater/{get_product_version()}", "Accept": "application/json"})
     with urllib.request.urlopen(request, timeout=12) as response:
         require_https(response.geturl())
         raw = response.read(MAX_MANIFEST_SIZE + 1)
@@ -94,7 +98,7 @@ def download_artifact(manifest, progress=None):
     downloads.mkdir(parents=True, exist_ok=True)
     target = downloads / f"GVC-OS-update-{version}.deb"
     temporary = target.with_suffix(target.suffix + ".part")
-    request = urllib.request.Request(artifact["url"], headers={"User-Agent": "GVC-OS-Updater/2.1.1"})
+    request = urllib.request.Request(artifact["url"], headers={"User-Agent": f"GVC-OS-Updater/{get_product_version()}"})
     digest = hashlib.sha256()
     total = 0
     try:

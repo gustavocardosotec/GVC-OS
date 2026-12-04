@@ -67,14 +67,12 @@
 
     <windowRule identifier="gvc-volume" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes" />
 
-    <!-- Chrome/Chromium: desenham a própria barra (abas + botões); o labwc não adiciona outra, então não há barra
-         duplicada. Cobre Wayland (app_id minúsculo) e XWayland (WM_CLASS com inicial maiúscula). O Chrome só
-         desenha a barra própria com browser.custom_chrome_frame=true; o gvc-windeco chrome garante isso a cada login. -->
-    <windowRule identifier="google-chrome*" serverDecoration="no" />
-    <windowRule identifier="Google-chrome*" serverDecoration="no" />
-    <windowRule identifier="chrome-*" serverDecoration="no" />
-    <windowRule identifier="Chrome-*" serverDecoration="no" />
-    <windowRule identifier="chromium*" serverDecoration="no" />
-    <windowRule identifier="Chromium*" serverDecoration="no" />
+    <!-- Chrome/Chromium usam a decoração do GVC OS, com botões de janela do tema do sistema. -->
+    <windowRule identifier="google-chrome*" serverDecoration="yes" />
+    <windowRule identifier="Google-chrome*" serverDecoration="yes" />
+    <windowRule identifier="chrome-*" serverDecoration="yes" />
+    <windowRule identifier="Chrome-*" serverDecoration="yes" />
+    <windowRule identifier="chromium*" serverDecoration="yes" />
+    <windowRule identifier="Chromium*" serverDecoration="yes" />
   </windowRules>
 </labwc_config>

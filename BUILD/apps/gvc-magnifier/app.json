@@ -4,6 +4,5 @@
   "icon": "icon.png",
   "exec": "python3 main.py",
   "category": "Acessibilidade",
-  "description": "Lupa de tela em tempo real que segue o cursor",
-  "version": "2.1.1"
+  "description": "Lupa de tela em tempo real que segue o cursor"
 }

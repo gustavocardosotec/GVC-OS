@@ -33,12 +33,70 @@ import os, runpy, sys
 app_id, app_dir = os.environ["GVC_APP_ID"], os.environ["GVC_APP_DIR"]
 try:
     import tkinter
+    import re
     _orig = tkinter.Tk.__init__
     def _init(self, screenName=None, baseName=None, className="Tk", *a, **k):
         if not className or className == "Tk":
             className = app_id
         _orig(self, screenName, baseName, className, *a, **k)
     tkinter.Tk.__init__ = _init
+    _wm_geometry = tkinter.Wm.geometry
+    def _limited_geometry(self, value=None):
+        if isinstance(value, str):
+            match = re.fullmatch(r"(\d+)x(\d+)([+-]\d+)?([+-]\d+)?", value)
+            if match:
+                try:
+                    max_w = min(1440, int(self.winfo_screenwidth() * 0.86))
+                    max_h = min(900, int(self.winfo_screenheight() * 0.86))
+                    width = min(int(match.group(1)), max_w)
+                    height = min(int(match.group(2)), max_h)
+                    value = f"{width}x{height}{match.group(3) or ''}{match.group(4) or ''}"
+                except Exception:
+                    pass
+        return _wm_geometry(self, value)
+    tkinter.Wm.geometry = _limited_geometry
+    _wm_minsize = tkinter.Wm.minsize
+    def _limited_minsize(self, width=None, height=None):
+        if width is None or height is None:
+            return _wm_minsize(self, width, height)
+        try:
+            width = min(int(width), min(1440, int(self.winfo_screenwidth() * 0.86)))
+            height = min(int(height), min(900, int(self.winfo_screenheight() * 0.86)))
+        except Exception:
+            pass
+        return _wm_minsize(self, width, height)
+    tkinter.Wm.minsize = _limited_minsize
+except Exception:
+    pass
+try:
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gdk, Gtk
+    def _gvc_limits(window):
+        try:
+            display = Gdk.Display.get_default()
+            index = display.get_primary_monitor()
+            monitor = display.get_monitor(index)
+            geometry = monitor.get_geometry()
+            screen_w, screen_h = geometry.width, geometry.height
+        except Exception:
+            screen = Gdk.Screen.get_default()
+            screen_w, screen_h = screen.get_width(), screen.get_height()
+        return min(1440, int(screen_w * 0.86)), min(900, int(screen_h * 0.86))
+    _gtk_default_size = Gtk.Window.set_default_size
+    def _limited_default_size(self, width, height):
+        max_w, max_h = _gvc_limits(self)
+        if width > 0: width = min(width, max_w)
+        if height > 0: height = min(height, max_h)
+        return _gtk_default_size(self, width, height)
+    Gtk.Window.set_default_size = _limited_default_size
+    _gtk_resize = Gtk.Window.resize
+    def _limited_resize(self, width, height):
+        max_w, max_h = _gvc_limits(self)
+        if width > 0: width = min(width, max_w)
+        if height > 0: height = min(height, max_h)
+        return _gtk_resize(self, width, height)
+    Gtk.Window.resize = _limited_resize
 except Exception:
     pass
 main = os.path.join(app_dir, "main.py")

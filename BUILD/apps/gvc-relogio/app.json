@@ -4,6 +4,5 @@
   "icon": "icon.png",
   "exec": "python3 main.py",
   "category": "Utilitários",
-  "description": "Relógio mundial, alarmes, cronômetro e temporizador",
-  "version": "2.1.1"
+  "description": "Relógio mundial, alarmes, cronômetro e temporizador"
 }

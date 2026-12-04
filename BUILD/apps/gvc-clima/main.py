@@ -11,8 +11,10 @@ import urllib.request
 from tkinter import ttk
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 import gvc_theme as T
 from gvc_theme import C
+from gvc_version import get_product_version
 
 APP = "gvc-clima"
 GEO = "https://geocoding-api.open-meteo.com/v1/search?count=6&language=pt&name="
@@ -33,7 +35,7 @@ DIAS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
 
 
 def get_json(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "GVC-OS-Clima/2.1.1"})
+    req = urllib.request.Request(url, headers={"User-Agent": f"GVC-OS-Clima/{get_product_version()}"})
     with urllib.request.urlopen(req, timeout=12) as r:
         return json.load(r)
 

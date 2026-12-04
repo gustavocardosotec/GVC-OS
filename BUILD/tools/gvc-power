@@ -1,12 +1,278 @@
-#!/usr/bin/env bash
-# Menu de energia do GVC OS (desligar, reiniciar, suspender, sair).
-set -euo pipefail
-choice="$(printf '%s\n' "Desligar" "Reiniciar" "Suspender" "Sair da sessão" "Cancelar" \
-  | wofi --dmenu --insensitive --prompt 'Energia' --width 360 --height 260 || true)"
-case "$choice" in
-  "Desligar")       gvc-sound desktop-logout --wait || true; exec sudo -n /usr/bin/systemctl poweroff ;;
-  "Reiniciar")      gvc-sound desktop-logout --wait || true; exec sudo -n /usr/bin/systemctl reboot ;;
-  "Suspender")      exec sudo -n /usr/bin/systemctl suspend ;;
-  "Sair da sessão") gvc-sound desktop-logout --wait || true; exec labwc --exit ;;
-  *)                exit 0 ;;
-esac
+#!/usr/bin/env python3
+"""Menu de energia compacto, ancorado sob o botão de energia da barra."""
+import subprocess
+import sys
+import threading
+
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, GLib, Gtk
+
+try:
+    gi.require_version("GtkLayerShell", "0.1")
+    from gi.repository import GtkLayerShell
+    LAYERED = bool(GtkLayerShell.is_supported())
+except (ValueError, ImportError, AttributeError):
+    GtkLayerShell = None
+    LAYERED = False
+
+
+CSS = b"""
+* { font-family: Inter, sans-serif; }
+window.gvc-power { background-color: #171c27; color: #f4f6fb; border: 1px solid rgba(255,255,255,.15); border-radius: 22px; }
+box.panel { padding: 16px; }
+label.heading { color: #f4f6fb; font-size: 16pt; font-weight: 700; }
+label.subtitle { color: #aeb8ca; font-size: 9.5pt; }
+label.header-icon { color: #ffd166; font-size: 20pt; }
+button.close { background: transparent; color: #aeb8ca; border: 0; border-radius: 14px; padding: 4px 9px; font-size: 15pt; }
+button.close:hover { background: rgba(255,255,255,.1); color: #fff; }
+button.action { background: #222a38; color: #f4f6fb; border: 1px solid rgba(255,255,255,.10); border-radius: 15px; padding: 10px 12px; box-shadow: none; text-shadow: none; }
+button.action:hover { background: #2c3749; border-color: rgba(255,255,255,.24); }
+label.action-title { color: #f4f6fb; font-size: 11pt; font-weight: 700; }
+label.action-subtitle { color: #aeb8ca; font-size: 8.5pt; }
+label.icon { font-size: 19pt; font-weight: 700; }
+label.poweroff-icon { color: #ff7a83; } label.reboot-icon { color: #83b8ff; }
+label.suspend-icon { color: #c6a2ff; } label.logout-icon { color: #74dfc0; }
+label.confirm-icon { font-size: 30pt; }
+button.primary { background: #315f9c; color: #fff; border: 0; border-radius: 13px; padding: 10px 14px; font-weight: 700; }
+button.primary:hover { background: #3b74ba; }
+button.danger { background: #983f52; color: #fff; border: 0; border-radius: 13px; padding: 10px 14px; font-weight: 700; }
+button.danger:hover { background: #b84b63; }
+button.cancel { background: #242c39; color: #e4e9f1; border: 1px solid rgba(255,255,255,.12); border-radius: 13px; padding: 10px 14px; }
+label.status { color: #f4f6fb; font-size: 11pt; }
+"""
+
+
+class PowerMenu(Gtk.Window):
+    ACTIONS = {
+        "poweroff": ("Desligar", "⏻", "Desliga o computador", "poweroff-icon", "shutdown"),
+        "reboot": ("Reiniciar", "↻", "Inicia o sistema novamente", "reboot-icon", "restart"),
+        "suspend": ("Suspender", "☾", "Pausa a sessão", "suspend-icon", "suspend"),
+        "logout": ("Sair da sessão", "⇥", "Fecha seus aplicativos", "logout-icon", "logout"),
+    }
+
+    def __init__(self):
+        super().__init__(title="Energia e sessão")
+        self.set_name("gvc-power")
+        self.get_style_context().add_class("gvc-power")
+        self.set_decorated(False)
+        self.set_resizable(False)
+        self.set_default_size(378, 420)
+        self.set_size_request(340, 360)
+        self.set_app_paintable(True)
+        visual = self.get_screen().get_rgba_visual()
+        if visual:
+            self.set_visual(visual)
+        self.set_accept_focus(True)
+        self.armed = False
+        GLib.timeout_add(200, self.arm_focus_out)
+        self.connect("key-press-event", self.on_key)
+        self.connect("focus-out-event", self.dismiss_on_focus_loss)
+        self.css = Gtk.CssProvider()
+        self.css.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(self.get_screen(), self.css, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+        display = Gdk.Display.get_default()
+        self.monitor = display.get_monitor(max(0, display.get_primary_monitor()))
+        placement = sys.argv[1] if len(sys.argv) > 1 else "bottom-right"
+        self.anchor_top = placement.startswith("top-")
+        self.anchor_left = placement.endswith("-left")
+        geometry = self.monitor.get_geometry()
+        self.margin_y = 42 if self.anchor_top else 44
+        self.margin_x = 8
+        if LAYERED:
+            GtkLayerShell.init_for_window(self)
+            GtkLayerShell.set_monitor(self, self.monitor)
+            GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
+            GtkLayerShell.set_namespace(self, "gvc-power-menu")
+            GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.TOP, self.anchor_top)
+            GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.BOTTOM, not self.anchor_top)
+            GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.LEFT, self.anchor_left)
+            GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.RIGHT, not self.anchor_left)
+            GtkLayerShell.set_margin(self, GtkLayerShell.Edge.TOP if self.anchor_top else GtkLayerShell.Edge.BOTTOM,
+                                     self.margin_y)
+            GtkLayerShell.set_margin(self, GtkLayerShell.Edge.LEFT if self.anchor_left else GtkLayerShell.Edge.RIGHT,
+                                     self.margin_x)
+            GtkLayerShell.set_exclusive_zone(self, -1)
+            try:
+                GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.ON_DEMAND)
+            except AttributeError:
+                GtkLayerShell.set_keyboard_interactivity(self, True)
+        else:
+            self.set_type_hint(Gdk.WindowTypeHint.POPUP_MENU)
+            window_x = geometry.x + self.margin_x if self.anchor_left else geometry.x + geometry.width - self.margin_x - 378
+            window_y = geometry.y + self.margin_y if self.anchor_top else geometry.y + geometry.height - self.margin_y - 420
+            self.move(window_x, window_y)
+        self.root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
+        self.root.get_style_context().add_class("panel")
+        self.add(self.root)
+        self.show_choices()
+        self.show_all()
+        self.present()
+
+    def clear(self):
+        for child in self.root.get_children():
+            self.root.remove(child)
+
+    def header(self, title, subtitle):
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        symbol = Gtk.Label(label="⏻")
+        symbol.get_style_context().add_class("header-icon")
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        name = Gtk.Label(label=title, xalign=0)
+        name.get_style_context().add_class("heading")
+        desc = Gtk.Label(label=subtitle, xalign=0)
+        desc.get_style_context().add_class("subtitle")
+        text.pack_start(name, False, False, 0)
+        text.pack_start(desc, False, False, 0)
+        row.pack_start(symbol, False, False, 0)
+        row.pack_start(text, True, True, 0)
+        close = Gtk.Button(label="×")
+        close.get_style_context().add_class("close")
+        close.connect("clicked", lambda *_: self.destroy())
+        row.pack_end(close, False, False, 0)
+        return row
+
+    def action_button(self, action):
+        title, symbol, description, icon_class, _style = self.ACTIONS[action]
+        button = Gtk.Button()
+        button.get_style_context().add_class("action")
+        icon = Gtk.Label(label=symbol)
+        icon.get_style_context().add_class("icon")
+        icon.get_style_context().add_class(icon_class)
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        heading = Gtk.Label(label=title, xalign=0)
+        heading.get_style_context().add_class("action-title")
+        detail = Gtk.Label(label=description, xalign=0)
+        detail.get_style_context().add_class("action-subtitle")
+        text.pack_start(heading, False, False, 0)
+        text.pack_start(detail, False, False, 0)
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=13)
+        row.pack_start(icon, False, False, 0)
+        row.pack_start(text, True, True, 0)
+        button.add(row)
+        button.connect("clicked", lambda *_: self.confirm_action(action))
+        return button
+
+    def show_choices(self):
+        self.state = "choices"
+        self.clear()
+        self.root.pack_start(self.header("Energia", "Ações do computador e da sessão"), False, False, 5)
+        for action in ("poweroff", "reboot", "suspend", "logout"):
+            self.root.pack_start(self.action_button(action), False, False, 2)
+        cancel = Gtk.Button(label="Cancelar")
+        cancel.get_style_context().add_class("cancel")
+        cancel.connect("clicked", lambda *_: self.destroy())
+        self.root.pack_start(cancel, False, False, 4)
+        self.show_all()
+
+    def confirm_action(self, action):
+        self.state = "confirm"
+        title, symbol, description, icon_class, _style = self.ACTIONS[action]
+        self.clear()
+        self.root.pack_start(self.header("Confirmar ação", "Confira antes de continuar"), False, False, 5)
+        icon = Gtk.Label(label=symbol)
+        icon.get_style_context().add_class("icon")
+        icon.get_style_context().add_class("confirm-icon")
+        icon.get_style_context().add_class(icon_class)
+        headline = Gtk.Label(label=title, xalign=0.5)
+        headline.get_style_context().add_class("heading")
+        detail = Gtk.Label(label=description, xalign=0.5, wrap=True)
+        detail.get_style_context().add_class("subtitle")
+        self.root.pack_start(icon, True, True, 2)
+        self.root.pack_start(headline, False, False, 0)
+        self.root.pack_start(detail, False, False, 8)
+        buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        back = Gtk.Button(label="Voltar")
+        back.get_style_context().add_class("cancel")
+        back.connect("clicked", lambda *_: self.show_choices())
+        proceed = Gtk.Button(label=title + " agora")
+        proceed.get_style_context().add_class("danger" if action == "poweroff" else "primary")
+        proceed.connect("clicked", lambda *_: self.begin_action(action))
+        buttons.pack_start(back, True, True, 0)
+        buttons.pack_start(proceed, True, True, 0)
+        self.root.pack_start(buttons, False, False, 4)
+        self.show_all()
+
+    def begin_action(self, action):
+        self.state = "running"
+        title, symbol, _description, icon_class, _style = self.ACTIONS[action]
+        self.clear()
+        self.root.pack_start(self.header("Ação em andamento", "Aguarde um instante"), False, False, 5)
+        icon = Gtk.Label(label=symbol)
+        icon.get_style_context().add_class("icon")
+        icon.get_style_context().add_class("confirm-icon")
+        icon.get_style_context().add_class(icon_class)
+        headline = Gtk.Label(label={"poweroff": "Desligando…", "reboot": "Reiniciando…",
+                                    "suspend": "Suspendendo…", "logout": "Encerrando sessão…"}[action])
+        headline.get_style_context().add_class("heading")
+        detail = Gtk.Label(label="Salvando e encerrando a sessão.", xalign=0.5, wrap=True)
+        detail.get_style_context().add_class("subtitle")
+        spinner = Gtk.Spinner()
+        spinner.start()
+        self.root.pack_start(icon, True, True, 0)
+        self.root.pack_start(headline, False, False, 0)
+        self.root.pack_start(detail, False, False, 0)
+        self.root.pack_start(spinner, False, False, 5)
+        self.show_all()
+        threading.Thread(target=self.perform_action, args=(action,), daemon=True).start()
+
+    def perform_action(self, action):
+        try:
+            subprocess.run(["gvc-sound", "desktop-logout", "--wait"], stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=5, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        command = {
+            "poweroff": ["sudo", "-n", "/usr/bin/systemctl", "poweroff"],
+            "reboot": ["sudo", "-n", "/usr/bin/systemctl", "reboot"],
+            "suspend": ["sudo", "-n", "/usr/bin/systemctl", "suspend"],
+            "logout": ["labwc", "--exit"],
+        }[action]
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=12, check=False)
+            if result.returncode:
+                message = (result.stderr or result.stdout or "O sistema recusou o comando.").strip()
+                GLib.idle_add(self.show_error, message)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            GLib.idle_add(self.show_error, str(exc))
+
+    def show_error(self, message):
+        self.state = "error"
+        self.clear()
+        self.root.pack_start(self.header("Não foi possível concluir", "Confira o motivo"), False, False, 5)
+        detail = Gtk.Label(label=message, wrap=True, xalign=0)
+        detail.get_style_context().add_class("subtitle")
+        back = Gtk.Button(label="Voltar")
+        back.get_style_context().add_class("cancel")
+        back.connect("clicked", lambda *_: self.show_choices())
+        self.root.pack_start(detail, True, True, 10)
+        self.root.pack_start(back, False, False, 4)
+        self.show_all()
+        return GLib.SOURCE_REMOVE
+
+    def arm_focus_out(self):
+        self.armed = True
+        return GLib.SOURCE_REMOVE
+
+    def dismiss_on_focus_loss(self, *_args):
+        if self.armed and self.state != "running":
+            GLib.idle_add(self.destroy)
+        return False
+
+    def on_key(self, _window, event):
+        if event.keyval == Gdk.KEY_Escape:
+            if self.state == "confirm" or self.state == "error":
+                self.show_choices()
+            elif self.state == "choices":
+                self.destroy()
+            return True
+        return False
+
+
+def main():
+    PowerMenu()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

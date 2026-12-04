@@ -8,7 +8,8 @@
 # =============================================================================
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${GVC_WORK_VERSION:-2.1.1}"
+PRODUCT_VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["version"])' "$ROOT/apps/version.json")"
+VERSION="$PRODUCT_VERSION"
 OUT="$ROOT/out"
 PKG="$(mktemp -d)"
 trap 'rm -rf "$PKG"' EXIT

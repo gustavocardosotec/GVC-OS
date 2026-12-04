@@ -549,7 +549,7 @@ class Launcher(Gtk.Window):
 
     def launch_power(self, *_args):
         try:
-            subprocess.Popen(["gvc-power"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            subprocess.Popen(["gvc-power", "bottom-right"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              start_new_session=True)
         except OSError as exc:
             self.error(str(exc))

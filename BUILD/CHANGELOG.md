@@ -1,5 +1,18 @@
 # GVC OS - histórico de versões
 
+## 2.2 (menus e acabamento da interface)
+- A versão oficial fica em `apps/version.json`; o build, o instalador, os aplicativos e os agentes de rede leem esse arquivo.
+- Menus Wofi deixam de abrir no centro, ficam junto ao grupo de barra correspondente, fecham ao perder o foco e ajustam a altura ao conteúdo.
+- Menus da barra superior ficam alinhados aos próprios botões; menus da dock aparecem acima dela; Energia e Lixeira abrem junto aos ícones.
+- Menus de contexto GTK mantêm o clique como âncora e usam o mesmo acabamento arredondado nos temas claro e escuro.
+- Os popups de volume, Energia e Lixeira fecham ao clicar fora, além de aceitar Esc.
+- Itens novos na área de trabalho só são criados depois de confirmar o nome; cancelar não deixa arquivos vazios.
+- A barra de tarefas permanece visível acima do Menu Iniciar; os menus do sistema usam popups do GTK no ponto do clique.
+- A página de componentes mostra um resumo visual de CPU, memória, vídeo e armazenamento.
+- Os controles de energia mostram telas diferentes e explícitas para desligar e reiniciar.
+- A tela Aplicativos recebe cartões com ícones, descrição, estado, avaliação não fornecida e ações.
+- As opções de tela incluem posicionamento para estender e duplicação com modo compatível.
+
 ## 2.1.1 (correções do teste prático)
 - Barra superior: data e hora voltam a aparecer (o formato `%-d` não é aceito pelo waybar); a bateria agora mostra a porcentagem DENTRO do ícone (novo `gvc-battery-icon`: verde carregando, vermelho abaixo de 20 %).
 - Janelas: botões viram bolinhas lisas da cor (vermelho, amarelo, verde); o símbolo só aparece ao passar o mouse; `corner-radius` nos temas do labwc (cantos arredondados em labwc >= 0.8).

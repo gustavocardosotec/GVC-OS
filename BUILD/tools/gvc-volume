@@ -8,7 +8,15 @@ import subprocess
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import GLib, Gtk  # noqa: E402
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+
+try:
+    gi.require_version("GtkLayerShell", "0.1")
+    from gi.repository import GtkLayerShell
+    LAYERED = bool(GtkLayerShell.is_supported())
+except (ValueError, ImportError, AttributeError):
+    GtkLayerShell = None
+    LAYERED = False
 
 GLib.set_prgname("gvc-volume")
 
@@ -45,12 +53,35 @@ class Volume(Gtk.Window):
         self.set_decorated(False)
         self.set_resizable(False)
         self.set_skip_taskbar_hint(True)
-        self.set_position(Gtk.WindowPosition.CENTER)
+        self.set_app_paintable(True)
+        visual = self.get_screen().get_rgba_visual()
+        if visual:
+            self.set_visual(visual)
         self.set_default_size(340, -1)
         self.connect("key-press-event", lambda _w, e: self.close() if e.keyval == 0xff1b else False)
         self.connect("focus-out-event", self.on_focus_out)
         self.armed = False
         GLib.timeout_add(500, self.arm)
+        display = Gdk.Display.get_default()
+        monitor = display.get_monitor(max(0, display.get_primary_monitor()))
+        geometry = monitor.get_geometry()
+        if LAYERED:
+            GtkLayerShell.init_for_window(self)
+            GtkLayerShell.set_monitor(self, monitor)
+            GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
+            GtkLayerShell.set_namespace(self, "gvc-volume-menu")
+            GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.TOP, True)
+            GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.RIGHT, True)
+            GtkLayerShell.set_margin(self, GtkLayerShell.Edge.TOP, 42)
+            GtkLayerShell.set_margin(self, GtkLayerShell.Edge.RIGHT, 288)
+            GtkLayerShell.set_exclusive_zone(self, -1)
+            try:
+                GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.ON_DEMAND)
+            except AttributeError:
+                GtkLayerShell.set_keyboard_interactivity(self, True)
+        else:
+            self.set_type_hint(Gdk.WindowTypeHint.POPUP_MENU)
+            self.move(geometry.x + geometry.width - 288 - 340, geometry.y + 42)
 
         css = Gtk.CssProvider()
         css.load_from_data(b"""

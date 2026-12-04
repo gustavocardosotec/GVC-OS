@@ -32,6 +32,11 @@ destdir = Path(os.environ.get("DESTDIR", "/")).resolve()
 app_root = destdir / "opt/gvc/apps"
 desktop_root = destdir / "usr/share/applications"
 icon_root = destdir / "usr/share/icons/hicolor/512x512/apps"
+version_file = source_root / "version.json"
+try:
+    product_version = str(json.loads(version_file.read_text(encoding="utf-8"))["version"])
+except (OSError, ValueError, KeyError, TypeError) as exc:
+    raise SystemExit(f"Fonte de versão ausente ou inválida: {version_file}: {exc}")
 current_ids = set()
 
 desktop_categories = {
@@ -104,7 +109,7 @@ for manifest_path in sorted(source_root.glob("gvc-*/app.json")):
         "StartupNotify=true",
         f"X-GVC-AppId={app_id}",
         f"X-GVC-Category={category}",
-        f"X-GVC-Version={field(data.get('version', ''))}",
+        f"X-GVC-Version={field(product_version)}",
     ]
     if no_display:
         lines.append("NoDisplay=true")
@@ -116,11 +121,11 @@ for manifest_path in sorted(source_root.glob("gvc-*/app.json")):
     )
     current_ids.add(app_id)
 
-version_file = source_root / "version.json"
-if version_file.is_file():
-    target = destdir / "opt/gvc/version.json"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(version_file, target)
+version_target = destdir / "opt/gvc/version.json"
+version_target.parent.mkdir(parents=True, exist_ok=True)
+shutil.copy2(version_file, version_target)
+shutil.copy2(version_file, app_root / "version.json")
+shutil.copy2(source_root / "gvc_version.py", app_root / "gvc_version.py")
 
 print(f"Instalados {len(current_ids)} aplicativos GVC em {app_root}")
 PY

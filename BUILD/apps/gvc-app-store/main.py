@@ -61,8 +61,6 @@ CATALOG = [
     ("Steam", "Plataforma de jogos", "Jogos", "flatpak", "com.valvesoftware.Steam"),
     ("Bitwarden", "Gerenciador de senhas", "Internet", "flatpak", "com.bitwarden.desktop"),
 ]
-VERSION_FILES = ["/opt/gvc/version.json", "/usr/share/gvc/version.json",
-                 os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "version.json")]
 UPDATE_URL_DEFAULT = ""
 
 
@@ -90,9 +88,11 @@ class Store:
         self.installed = set()
         self.package_info_cache = {}
         self.icon_cache = {}
+        self.selected_index = None
         self.busy = False
         self.pending = []
         self._build()
+        self.fill()
         self.refresh_installed()
         self.root.after(3500, self.auto_check_if_configured)
         self.root.after(6 * 60 * 60 * 1000, self.periodic_check)
@@ -109,6 +109,7 @@ class Store:
             style="Muted.TLabel",
         ).pack(side="left", padx=12)
         nb = ttk.Notebook(r)
+        self.notebook = nb
         nb.pack(fill="both", expand=True, padx=14, pady=(0, 6))
         store = ttk.Frame(nb)
         installed = ttk.Frame(nb)
@@ -140,21 +141,47 @@ class Store:
         self.tree.pack(fill="both", expand=True, padx=6)
         self.tree.bind("<<TreeviewSelect>>", self.show_details)
         self.tree.tag_configure("inst", foreground=C["ok"])
-        ab = ttk.Frame(store)
-        ab.pack(fill="x", padx=6, pady=8)
-        T.Button(ab, "Instalar", lambda: self.act("install"), "primary").pack(side="left")
-        T.Button(ab, "Remover", lambda: self.act("remove"), "danger").pack(side="left", padx=8)
-        self.prog = ttk.Progressbar(ab, mode="indeterminate", length=160)
-        self.prog.pack(side="right")
+        self.tree.pack_forget()
 
-        self.details = ttk.LabelFrame(store, text="Detalhes do aplicativo", padding=8)
-        self.details.pack(fill="x", padx=6, pady=(0, 6))
-        self.details_name = ttk.Label(self.details, text="Selecione um aplicativo", font=T.FONT_B)
-        self.details_name.pack(anchor="w")
-        self.details_text = ttk.Label(self.details, text="", style="Muted.TLabel", justify="left", wraplength=850)
-        self.details_text.pack(anchor="w", pady=(3, 0))
+        catalog_body = ttk.Frame(store)
+        catalog_body.pack(fill="both", expand=True, padx=6, pady=(0, 6))
+        catalog_panel = ttk.Frame(catalog_body)
+        catalog_panel.pack(side="left", fill="both", expand=True)
+        self.catalog_canvas = tk.Canvas(catalog_panel, bg=C["bg"], highlightthickness=0, bd=0)
+        self.catalog_scroll = ttk.Scrollbar(catalog_panel, orient="vertical", command=self.catalog_canvas.yview)
+        self.catalog_canvas.configure(yscrollcommand=self.catalog_scroll.set)
+        self.catalog_scroll.pack(side="right", fill="y")
+        self.catalog_canvas.pack(side="left", fill="both", expand=True)
+        self.card_grid = ttk.Frame(self.catalog_canvas)
+        self.catalog_window = self.catalog_canvas.create_window((0, 0), window=self.card_grid, anchor="nw")
+        self.card_grid.bind("<Configure>", lambda _e: self.catalog_canvas.configure(
+            scrollregion=self.catalog_canvas.bbox("all")))
+        self.catalog_canvas.bind("<Configure>", lambda event: self.catalog_canvas.itemconfigure(
+            self.catalog_window, width=event.width))
+        self.catalog_canvas.bind_all("<MouseWheel>", self.on_catalog_scroll)
+        self.catalog_canvas.bind_all("<Button-4>", lambda _event: self.scroll_catalog(-1))
+        self.catalog_canvas.bind_all("<Button-5>", lambda _event: self.scroll_catalog(1))
 
-        self.log = tk.Text(store, height=7, bg=C["input"], fg=C["muted"], relief="flat", font=T.MONO,
+        self.details = ttk.Frame(catalog_body, style="Card.TFrame", padding=14, width=285)
+        self.details.pack(side="right", fill="y", padx=(10, 0))
+        self.details.pack_propagate(False)
+        self.details_icon = tk.Label(self.details, text="✦", font=("Inter", 28, "bold"),
+                                     bg=C["surface"], fg=C["accent"], width=3, height=2)
+        self.details_icon.pack(anchor="w")
+        self.details_name = ttk.Label(self.details, text="Escolha um aplicativo", style="H.TLabel",
+                                      wraplength=250)
+        self.details_name.pack(anchor="w", pady=(8, 4))
+        self.details_stars = ttk.Label(self.details, text="☆☆☆☆☆  Sem avaliações", style="Muted.TLabel")
+        self.details_stars.pack(anchor="w", pady=(0, 8))
+        self.details_text = ttk.Label(self.details, text="Descrição, categoria, origem e estado aparecem aqui.",
+                                      style="Muted.TLabel", justify="left", wraplength=255)
+        self.details_text.pack(anchor="w", pady=(0, 12))
+        self.detail_actions = ttk.Frame(self.details, style="Card.TFrame")
+        self.detail_actions.pack(anchor="w", fill="x")
+        self.prog = ttk.Progressbar(self.details, mode="indeterminate", length=210)
+        self.prog.pack(side="bottom", fill="x", pady=(12, 0))
+
+        self.log = tk.Text(store, height=3, bg=C["input"], fg=C["muted"], relief="flat", font=T.MONO,
                            highlightthickness=1, highlightbackground=C["border"])
         self.log.pack(fill="x", padx=6, pady=(0, 6))
 
@@ -228,12 +255,18 @@ class Store:
             if shutil.which("flatpak"):
                 inst |= set(run_cmd(["flatpak", "list", "--app", "--columns=application"]).split())
             self.installed = inst
+            self.icon_cache.clear()
             self.root.after(0, self.fill)
         threading.Thread(target=work, daemon=True).start()
 
     def fill(self):
         self.tree.delete(*self.tree.get_children())
+        for child in self.card_grid.winfo_children():
+            child.destroy()
         q, cat = self.q.get().lower(), self.cat.get()
+        visible = []
+        for col in range(2):
+            self.card_grid.columnconfigure(col, weight=1, uniform="catalog")
         for i, (n, d, c, s, p) in enumerate(CATALOG):
             if (cat != "Todas" and c != cat) or (q and q not in (n + d + c).lower()):
                 continue
@@ -242,13 +275,127 @@ class Store:
             self.tree.insert("", "end", iid=str(i), text=n, image=icon,
                              values=(d, c, "Flatpak" if s == "flatpak" else "Pacote Linux", "✓ Instalado" if ok else "Disponível"),
                              tags=("inst",) if ok else ())
+            visible.append(i)
+            self.add_catalog_card(i, n, d, c, s, p, icon, row=(len(visible) - 1) // 2,
+                                  column=(len(visible) - 1) % 2)
+        if not visible:
+            ttk.Label(self.card_grid, text="Nenhum aplicativo corresponde à busca.",
+                      style="Muted.TLabel").grid(row=0, column=0, columnspan=2, sticky="w", padx=18, pady=20)
         if hasattr(self, "installed_tree"):
             self.installed_tree.delete(*self.installed_tree.get_children())
             for i, (name, _description, category, source, package) in enumerate(CATALOG):
                 if package in self.installed:
                     self.installed_tree.insert("", "end", iid=str(i),
                                                values=(name, category, "Flatpak" if source == "flatpak" else "Pacote Linux", "Instalado"))
+        if self.selected_index not in visible:
+            self.selected_index = visible[0] if visible else None
+        if self.selected_index is not None:
+            self.tree.selection_set(str(self.selected_index))
         self.show_details()
+
+    def category_mark(self, category, name=None):
+        app_marks = {
+            "Firefox ESR": ("◉", "#ef7438"), "Chromium": ("◉", "#4285f4"), "Thunderbird": ("✉", "#4f83e4"),
+            "Transmission": ("⇩", "#e27439"), "LibreOffice Writer": ("W", "#2674bd"),
+            "LibreOffice Calc": ("Σ", "#2d9953"), "LibreOffice Impress": ("P", "#d45a43"),
+            "Evince": ("▣", "#d04e5c"), "VLC": ("▶", "#e07e27"), "mpv": ("▶", "#637ed4"),
+            "Audacity": ("≋", "#3285bd"), "Kdenlive": ("K", "#7957c9"), "OBS Studio": ("◉", "#273345"),
+            "GIMP": ("G", "#9d7443"), "Inkscape": ("✦", "#6d70bb"), "Krita": ("K", "#b95090"),
+            "Git": ("◆", "#de573f"), "Geany": (">_", "#447dbb"), "Python 3 pip": ("Py", "#397ab5"),
+            "htop": ("▮", "#3caa76"), "GParted": ("▦", "#458bb4"), "UFW": ("⛨", "#478d75"),
+            "Spotify": ("◉", "#25a36b"), "Discord": ("◌", "#5865d9"), "Telegram": ("➤", "#3486be"),
+            "Visual Studio Code": ("<>" , "#348acb"), "Steam": ("S", "#334d72"), "Bitwarden": ("▣", "#4c68c9"),
+        }
+        if name in app_marks:
+            return app_marks[name]
+        marks = {"Internet": ("◎", "#3478d4"), "Escritório": ("▤", "#5a7bd8"),
+                 "Multimídia": ("♫", "#b14fd0"), "Gráficos": ("✎", "#dc6a83"),
+                 "Desenvolvimento": ("⌘", "#4e9b83"), "Sistema": ("⚙", "#4e85aa"),
+                 "Jogos": ("✦", "#d08036"), "Compatibilidade": ("◇", "#7a70ba")}
+        return marks.get(category, ("✦", C["accent"]))
+
+    def add_catalog_card(self, index, name, description, category, source, package, image, row, column):
+        card = ttk.Frame(self.card_grid, style="Card.TFrame", padding=10)
+        card.grid(row=row, column=column, sticky="nsew", padx=5, pady=5)
+        card.columnconfigure(1, weight=1)
+        mark, color = self.category_mark(category, name)
+        if image:
+            icon = tk.Label(card, image=image, bg=C["surface"], width=54, height=54)
+        else:
+            icon = tk.Canvas(card, width=54, height=54, bg=C["surface"], highlightthickness=0)
+            T.rounded_rect(icon, 2, 2, 52, 52, 13, fill=color, outline=color)
+            icon.create_text(27, 27, text=mark, fill="#ffffff", font=("Inter", 23, "bold"))
+        icon.grid(row=0, column=0, rowspan=3, sticky="nw", padx=(0, 10))
+        title = ttk.Label(card, text=name, style="Card.TLabel", font=T.FONT_B, wraplength=190)
+        title.grid(row=0, column=1, sticky="w")
+        ttk.Label(card, text=description, style="Muted.TLabel", wraplength=195).grid(
+            row=1, column=1, sticky="w", pady=(3, 2))
+        state = "✓ Instalado" if package in self.installed else "Disponível"
+        ttk.Label(card, text=f"{category}  ·  {state}", style="Muted.TLabel").grid(
+            row=2, column=1, sticky="w")
+        ttk.Label(card, text="☆☆☆☆☆  Sem avaliações", style="Muted.TLabel").grid(
+            row=3, column=0, columnspan=2, sticky="w", pady=(8, 4))
+        actions = ttk.Frame(card, style="Card.TFrame")
+        actions.grid(row=4, column=0, columnspan=2, sticky="w")
+        if package in self.installed:
+            T.Button(actions, "Abrir", lambda i=index: self.open_selected(i), "primary", width=76).pack(side="left")
+            T.Button(actions, "Remover", lambda i=index: self.act_for_index(i, "remove"), "danger", width=82).pack(side="left", padx=(6, 0))
+        else:
+            T.Button(actions, "Instalar", lambda i=index: self.act_for_index(i, "install"), "primary", width=92).pack(side="left")
+        for widget in (card, icon, title):
+            widget.bind("<Button-1>", lambda _event, i=index: self.select_app(i), add="+")
+
+    def on_catalog_scroll(self, event):
+        self.scroll_catalog(int(-event.delta / 120))
+
+    def scroll_catalog(self, amount):
+        if self.catalog_canvas.winfo_ismapped() and self.notebook.index(self.notebook.select()) == 0:
+            self.catalog_canvas.yview_scroll(amount, "units")
+
+    def select_app(self, index):
+        self.selected_index = index
+        if self.tree.exists(str(index)):
+            self.tree.selection_set(str(index))
+            self.tree.focus(str(index))
+        self.show_details()
+
+    def act_for_index(self, index, action):
+        self.select_app(index)
+        self.act(action)
+
+    def open_selected(self, index=None):
+        if index is not None:
+            self.select_app(index)
+        if self.selected_index is None:
+            return
+        _name, _description, _category, _source, package = CATALOG[self.selected_index]
+        if package not in self.installed:
+            self.say("Instale o aplicativo antes de abri-lo.\n")
+            return
+        roots = ("/usr/share/applications", "/var/lib/flatpak/exports/share/applications",
+                 os.path.expanduser("~/.local/share/applications"),
+                 os.path.expanduser("~/.local/share/flatpak/exports/share/applications"))
+        desktop = None
+        for root in roots:
+            try:
+                matches = [os.path.join(root, entry) for entry in os.listdir(root)
+                           if entry.endswith(".desktop") and package.casefold() in entry.casefold()]
+            except OSError:
+                matches = []
+            if matches:
+                desktop = matches[0]
+                break
+        try:
+            if desktop:
+                subprocess.Popen(["gio", "launch", desktop], stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, start_new_session=True)
+            elif shutil.which(package):
+                subprocess.Popen([package], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 start_new_session=True)
+            else:
+                self.say("Não encontrei um atalho de janela para abrir este pacote.\n")
+        except OSError as exc:
+            self.say(f"Não foi possível abrir: {exc}\n")
 
     def package_icon(self, name, package):
         if package in self.icon_cache:
@@ -304,19 +451,42 @@ class Store:
 
     def show_details(self, *_):
         selection = self.tree.selection() if hasattr(self, "tree") else ()
-        if not selection:
+        index = int(selection[0]) if selection else self.selected_index
+        if index is None:
             if hasattr(self, "details_name"):
-                self.details_name.config(text="Selecione um aplicativo")
-                self.details_text.config(text="Descrição, categoria, origem, tamanho informado pela fonte e compatibilidade aparecem aqui.")
+                self.details_name.config(text="Nenhum aplicativo encontrado")
+                self.details_text.config(text="Ajuste a busca ou escolha outra categoria.")
+                self.details_stars.config(text="☆☆☆☆☆  Sem avaliações")
+                for child in self.detail_actions.winfo_children():
+                    child.destroy()
             return
-        name, description, category, source, package = CATALOG[int(selection[0])]
+        self.selected_index = index
+        name, description, category, source, package = CATALOG[index]
         installed = package in self.installed
         size = self.package_size(package, source)
         compatibility = "Compatibilidade parcial; alguns programas podem não funcionar." if package == "wine" else "Pacote do catálogo; requisitos e permissões dependem da origem."
         state = "Instalado" if installed else "Disponível para instalar"
-        rating = "Avaliações: ainda não fornecidas pelo catálogo."
         self.details_name.config(text=name)
-        self.details_text.config(text=f"{description}\nCategoria: {category} · Origem: {'Flatpak' if source == 'flatpak' else 'Pacote Linux'} · Estado: {state}\n{size} · {rating}\n{compatibility}")
+        self.details_stars.config(text="☆☆☆☆☆  Sem avaliações")
+        mark, color = self.category_mark(category, name)
+        icon = self.package_icon(name, package)
+        if icon:
+            self.details_icon.configure(image=icon, text="", fg=color)
+            self.detail_icon_ref = icon
+        else:
+            self.details_icon.configure(image="", text=mark, fg=color)
+            self.detail_icon_ref = None
+        self.details_text.config(
+            text=f"{description}\n\nCategoria: {category}\nOrigem: {'Flatpak' if source == 'flatpak' else 'Pacote Linux'}"
+                 f"\nEstado: {state}\n\n{size}\n\n{compatibility}"
+        )
+        for child in self.detail_actions.winfo_children():
+            child.destroy()
+        if installed:
+            T.Button(self.detail_actions, "Abrir", lambda i=index: self.open_selected(i), "primary", width=82).pack(side="left")
+            T.Button(self.detail_actions, "Remover", lambda i=index: self.act_for_index(i, "remove"), "danger", width=88).pack(side="left", padx=(7, 0))
+        else:
+            T.Button(self.detail_actions, "Instalar", lambda i=index: self.act_for_index(i, "install"), "primary", width=96).pack(side="left")
 
     def package_size(self, package, source):
         if package in self.package_info_cache:

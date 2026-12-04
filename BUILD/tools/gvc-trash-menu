@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+"""Menu próprio da Lixeira, alinhado sobre o ícone da dock."""
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
+
+try:
+    gi.require_version("GtkLayerShell", "0.1")
+    from gi.repository import GtkLayerShell
+    LAYERED = bool(GtkLayerShell.is_supported())
+except (ValueError, ImportError, AttributeError):
+    GtkLayerShell = None
+    LAYERED = False
+
+
+TRASH_FILES = Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))) / "Trash/files"
+ICON_ROOT = Path(os.environ.get("GVC_ICON_DIR", "/usr/share/gvc-os/icons")) / "apps"
+PINNED = Path.home() / ".config/gvc-os/pinned.list"
+THEME_FILE = Path.home() / ".config/gvc-os/theme"
+try:
+    DARK = THEME_FILE.read_text(encoding="utf-8").strip() != "light"
+except OSError:
+    DARK = True
+
+if DARK:
+    CSS = b"""
+    * { font-family: Inter, sans-serif; }
+    window.gvc-trash { background-color: #1b2030; color: #f5f6fb; border: 1px solid rgba(255,255,255,.16); border-radius: 22px; }
+    box.panel { padding: 16px; }
+    label.heading { color: #f5f6fb; font-size: 15pt; font-weight: 700; }
+    label.subtitle { color: #aeb8ca; font-size: 9pt; }
+    button.close { background: transparent; color: #b9c2d2; border: 0; border-radius: 13px; padding: 3px 8px; font-size: 15pt; }
+    button.close:hover { background: rgba(255,255,255,.1); color: #fff; }
+    button.open { background: #253a49; color: #eafff8; border: 1px solid #376e67; border-radius: 14px; padding: 11px 12px; font-weight: 700; }
+    button.open:hover { background: #2d514f; }
+    button.empty { background: #492b39; color: #fff0f2; border: 1px solid #8a4055; border-radius: 14px; padding: 11px 12px; font-weight: 700; }
+    button.empty:hover { background: #653548; }
+    button.cancel { background: #252d3b; color: #e5e9f0; border: 1px solid rgba(255,255,255,.12); border-radius: 13px; padding: 9px 12px; }
+    label.open-icon { color: #73e0b9; font-size: 17pt; } label.empty-icon { color: #ff8892; font-size: 17pt; }
+    label.count { color: #d8e5f6; font-size: 10pt; }
+    """
+else:
+    CSS = b"""
+    * { font-family: Inter, sans-serif; }
+    window.gvc-trash { background-color: #fbfcff; color: #202735; border: 1px solid #dce3ee; border-radius: 22px; }
+    box.panel { padding: 16px; }
+    label.heading { color: #202735; font-size: 15pt; font-weight: 700; }
+    label.subtitle { color: #5f6b7d; font-size: 9pt; }
+    button.close { background: transparent; color: #657184; border: 0; border-radius: 13px; padding: 3px 8px; font-size: 15pt; }
+    button.close:hover { background: #edf1f7; color: #202735; }
+    button.open { background: #e3f4ed; color: #175342; border: 1px solid #a8dcc8; border-radius: 14px; padding: 11px 12px; font-weight: 700; }
+    button.open:hover { background: #d1eddf; }
+    button.empty { background: #fff0f1; color: #8b263c; border: 1px solid #efbfc7; border-radius: 14px; padding: 11px 12px; font-weight: 700; }
+    button.empty:hover { background: #ffe0e4; }
+    button.cancel { background: #f0f3f8; color: #384456; border: 1px solid #dce3ee; border-radius: 13px; padding: 9px 12px; }
+    label.open-icon { color: #188665; font-size: 17pt; } label.empty-icon { color: #d5475e; font-size: 17pt; }
+    label.count { color: #465469; font-size: 10pt; }
+    """
+
+
+def running_gvc_apps():
+    found = set()
+    try:
+        entries = list(Path("/proc").iterdir())
+    except Exception:
+        return found
+    for entry in entries:
+        if not entry.name.isdigit():
+            continue
+        try:
+            for item in (entry / "environ").read_bytes().split(b"\0"):
+                if item.startswith(b"GVC_APP_ID="):
+                    found.add(item.split(b"=", 1)[1].decode("utf-8", "ignore"))
+                    break
+            command = (entry / "cmdline").read_bytes()
+            if b"gvc-settings/main.py" in command:
+                found.add("gvc-settings")
+            if (b"google-chrome" in command or b"chromium" in command) and b"--type=" not in command:
+                found.add("browser")
+        except OSError:
+            continue
+    return found
+
+
+def dock_right_margin(monitor_width):
+    try:
+        pinned = {line.strip() for line in PINNED.read_text(encoding="utf-8").splitlines() if line.strip()}
+    except OSError:
+        pinned = set()
+    active = running_gvc_apps() - pinned
+    # Larguras dos módulos conforme config.template.jsonc e style.css; a dock é centralizada.
+    dock_width = 62 + 72 * len(pinned) + 60 * len(active) + 18 + 72 + 20
+    return max(8, int((monitor_width - dock_width) / 2 + 10))
+
+
+class TrashMenu(Gtk.Window):
+    def __init__(self, confirm_empty=False):
+        super().__init__(title="Lixeira")
+        self.state = "confirm" if confirm_empty else "menu"
+        self.set_name("gvc-trash")
+        self.get_style_context().add_class("gvc-trash")
+        self.set_decorated(False)
+        self.set_resizable(False)
+        self.set_default_size(336, 244 if confirm_empty else 222)
+        self.set_size_request(310, 198)
+        self.set_app_paintable(True)
+        visual = self.get_screen().get_rgba_visual()
+        if visual:
+            self.set_visual(visual)
+        self.armed = False
+        GLib.timeout_add(200, self.arm_focus_out)
+        self.connect("key-press-event", self.on_key)
+        self.connect("focus-out-event", self.dismiss_on_focus_loss)
+        self.css = Gtk.CssProvider()
+        self.css.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(self.get_screen(), self.css, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+        display = Gdk.Display.get_default()
+        self.monitor = display.get_monitor(max(0, display.get_primary_monitor()))
+        geometry = self.monitor.get_geometry()
+        margin_x = dock_right_margin(geometry.width)
+        margin_bottom = 82
+        if LAYERED:
+            GtkLayerShell.init_for_window(self)
+            GtkLayerShell.set_monitor(self, self.monitor)
+            GtkLayerShell.set_layer(self, GtkLayerShell.Layer.OVERLAY)
+            GtkLayerShell.set_namespace(self, "gvc-trash-menu")
+            GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.BOTTOM, True)
+            GtkLayerShell.set_anchor(self, GtkLayerShell.Edge.RIGHT, True)
+            GtkLayerShell.set_margin(self, GtkLayerShell.Edge.BOTTOM, margin_bottom)
+            GtkLayerShell.set_margin(self, GtkLayerShell.Edge.RIGHT, margin_x)
+            GtkLayerShell.set_exclusive_zone(self, -1)
+            try:
+                GtkLayerShell.set_keyboard_mode(self, GtkLayerShell.KeyboardMode.ON_DEMAND)
+            except AttributeError:
+                GtkLayerShell.set_keyboard_interactivity(self, True)
+        else:
+            self.set_type_hint(Gdk.WindowTypeHint.POPUP_MENU)
+            window_x = geometry.x + geometry.width - margin_x - 336
+            self.move(window_x, geometry.y + geometry.height - margin_bottom - 222)
+        self.root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
+        self.root.get_style_context().add_class("panel")
+        self.add(self.root)
+        if confirm_empty:
+            self.confirm()
+        else:
+            self.show_menu()
+        self.show_all()
+        self.present()
+
+    def item_count(self):
+        try:
+            return sum(1 for _ in TRASH_FILES.iterdir())
+        except OSError:
+            return 0
+
+    def clear(self):
+        for child in self.root.get_children():
+            self.root.remove(child)
+
+    def header(self, title, subtitle):
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        icon_path = ICON_ROOT / ("GVC_Trash_Full.png" if self.item_count() else "GVC_Trash.png")
+        try:
+            pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(icon_path), 40, 40, True)
+            icon = Gtk.Image.new_from_pixbuf(pixbuf)
+        except Exception:
+            icon = Gtk.Label(label="♲")
+        row.pack_start(icon, False, False, 0)
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        heading = Gtk.Label(label=title, xalign=0)
+        heading.get_style_context().add_class("heading")
+        detail = Gtk.Label(label=subtitle, xalign=0)
+        detail.get_style_context().add_class("subtitle")
+        text.pack_start(heading, False, False, 0)
+        text.pack_start(detail, False, False, 0)
+        row.pack_start(text, True, True, 0)
+        close = Gtk.Button(label="×")
+        close.get_style_context().add_class("close")
+        close.connect("clicked", lambda *_: self.destroy())
+        row.pack_end(close, False, False, 0)
+        return row
+
+    def menu_button(self, label, icon_text, icon_class, button_class, action):
+        button = Gtk.Button()
+        button.get_style_context().add_class(button_class)
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        icon = Gtk.Label(label=icon_text)
+        icon.get_style_context().add_class(icon_class)
+        text = Gtk.Label(label=label, xalign=0)
+        row.pack_start(icon, False, False, 0)
+        row.pack_start(text, True, True, 0)
+        button.add(row)
+        button.connect("clicked", lambda *_: action())
+        return button
+
+    def show_menu(self):
+        self.state = "menu"
+        self.clear()
+        count = self.item_count()
+        amount = "A Lixeira está vazia" if count == 0 else ("1 item na Lixeira" if count == 1 else f"{count} itens na Lixeira")
+        self.root.pack_start(self.header("Lixeira", amount), False, False, 6)
+        self.root.pack_start(self.menu_button("Abrir a Lixeira", "↗", "open-icon", "open", self.open_trash), False, False, 2)
+        empty = self.menu_button("Esvaziar…", "×", "empty-icon", "empty", self.confirm)
+        empty.set_sensitive(count > 0)
+        self.root.pack_start(empty, False, False, 2)
+        self.show_all()
+
+    def confirm(self):
+        self.state = "confirm"
+        self.clear()
+        count = self.item_count()
+        self.root.pack_start(self.header("Esvaziar a Lixeira?", "Esta ação remove os itens permanentemente."), False, False, 8)
+        amount_text = ("1 item será excluído." if count == 1 else f"{count} itens serão excluídos.") if count else "A Lixeira já está vazia."
+        amount = Gtk.Label(label=amount_text, xalign=0)
+        amount.get_style_context().add_class("count")
+        self.root.pack_start(amount, False, False, 6)
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        cancel = Gtk.Button(label="Cancelar")
+        cancel.get_style_context().add_class("cancel")
+        cancel.connect("clicked", lambda *_: self.show_menu())
+        proceed = Gtk.Button(label="Esvaziar agora")
+        proceed.get_style_context().add_class("empty")
+        proceed.set_sensitive(count > 0)
+        proceed.connect("clicked", lambda *_: self.empty_trash())
+        row.pack_start(cancel, True, True, 0)
+        row.pack_start(proceed, True, True, 0)
+        self.root.pack_start(row, False, False, 4)
+        self.show_all()
+
+    def open_trash(self):
+        subprocess.Popen(["gvc-trash", "open"], start_new_session=True)
+        self.destroy()
+
+    def empty_trash(self):
+        subprocess.Popen(["gvc-trash", "empty", "--confirmed"], start_new_session=True)
+        self.destroy()
+
+    def arm_focus_out(self):
+        self.armed = True
+        return GLib.SOURCE_REMOVE
+
+    def dismiss_on_focus_loss(self, *_args):
+        if self.armed:
+            GLib.idle_add(self.destroy)
+        return False
+
+    def on_key(self, _window, event):
+        if event.keyval == Gdk.KEY_Escape:
+            if self.state == "confirm":
+                self.show_menu()
+            else:
+                self.destroy()
+            return True
+        return False
+
+
+def main():
+    TrashMenu("--confirm-empty" in sys.argv[1:])
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()
